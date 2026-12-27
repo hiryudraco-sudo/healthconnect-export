@@ -978,7 +978,9 @@ class HealthConnectRepository(
                 Log.d(TAG, "filterByPreferredOrigin: using user-selected '$selectedSourcePackage' (${selected.size} records)")
                 return selected
             }
-            Log.w(TAG, "filterByPreferredOrigin: user-selected '$selectedSourcePackage' not found in sources, falling back to auto")
+            // Fail closed: an explicit Zepp selection must never silently emit Fit/Samsung records.
+            Log.w(TAG, "filterByPreferredOrigin: selected '$selectedSourcePackage' has no records; returning empty list")
+            return emptyList()
         }
 
         // 1. Try preferred packages in order
