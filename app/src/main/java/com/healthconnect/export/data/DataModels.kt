@@ -432,12 +432,14 @@ fun mealTypeToString(value: Int?): String? {
 fun sleepStageToString(value: Int?): String? {
     if (value == null) return null
     return when (value) {
-        0 -> "Unknown"
-        1 -> "Awake"
-        2 -> "Deep sleep"
-        3 -> "Light sleep"
-        4 -> "REM sleep"
-        5 -> "Out of bed"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_UNKNOWN -> "Unknown"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_AWAKE -> "Awake"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_SLEEPING -> "Sleeping (stage unknown)"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> "Out of bed"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_LIGHT -> "Light sleep"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_DEEP -> "Deep sleep"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_REM -> "REM sleep"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> "Awake in bed"
         else -> "Other ($value)"
     }
 }
