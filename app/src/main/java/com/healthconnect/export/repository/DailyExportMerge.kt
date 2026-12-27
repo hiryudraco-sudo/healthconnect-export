@@ -90,9 +90,10 @@ internal object DailyExportMerge {
                         ?: emptyList()
                 }.toSet()
             val requested = newSelected?.jsonPrimitive?.contentOrNull
-            // A single requested source is not proof of pure origin after retention:
-            // the actual per-type provenance controls the selection_mode.
-            if (effectiveOrigins.size > 1 ||
+            val retainedUnknownOrigin = retainedKeys.any { oldSources?.get(it) == null }
+            // An explicit source cannot establish purity when a retained legacy
+            // metric lacks origin metadata, even if all known origins match.
+            if (effectiveOrigins.size > 1 || retainedUnknownOrigin ||
                 (requested != null && effectiveOrigins.isNotEmpty() && requested !in effectiveOrigins)
             ) {
                 p["selection_mode"] = JsonPrimitive("mixed_history")
