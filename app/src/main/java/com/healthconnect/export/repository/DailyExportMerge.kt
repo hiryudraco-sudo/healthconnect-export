@@ -40,6 +40,10 @@ internal object DailyExportMerge {
         val result = old.toMutableMap()
         // Preserve unknown fields for forwards compatibility.
         result.putAll(fresh)
+        val oldProvenance = old["provenance"] as? JsonObject
+        val newProvenance = fresh["provenance"] as? JsonObject
+        val oldSources = oldProvenance?.get("sources_by_type") as? JsonObject
+        val newSources = newProvenance?.get("sources_by_type") as? JsonObject
         val retainedKeys = mutableSetOf<String>()
         for (key in metrics) {
             val replacement = fresh[key]
@@ -49,21 +53,22 @@ internal object DailyExportMerge {
                 ?.jsonPrimitive?.contentOrNull?.toIntOrNull()
             val newCount = (replacement as? JsonObject)?.get("records_count")
                 ?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-            // A lower record count can indicate a partial Health Connect sync.
-            // Retain last-known data, at the cost of not reflecting deliberate
-            // deletions until a more complete snapshot is observed.
+            // No metric may change data origin implicitly during a catch-up merge.
+            // Source switching requires an explicit reconciliation policy (per metric)
+            // rather than relying on record counts from incompatible producers.
+            val previousOrigin = oldSources?.get(key)
+            val refreshedOrigin = newSources?.get(key)
+            val changedOrigin = previousOrigin != null && refreshedOrigin != null &&
+                previousOrigin != refreshedOrigin
+            // A lower record count from the SAME source can indicate partial sync.
             val isIncomplete = oldCount != null && newCount != null && newCount < oldCount
-            if ((isMissing || isIncomplete) && oldValue != null) {
+            if ((isMissing || isIncomplete || changedOrigin) && oldValue != null) {
                 result[key] = oldValue
                 retainedKeys.add(key)
             }
         }
 
-        val oldProvenance = old["provenance"] as? JsonObject
-        val newProvenance = fresh["provenance"] as? JsonObject
         if (oldProvenance != null || newProvenance != null) {
-            val oldSources = oldProvenance?.get("sources_by_type") as? JsonObject
-            val newSources = newProvenance?.get("sources_by_type") as? JsonObject
             val sources = mutableMapOf<String, kotlinx.serialization.json.JsonElement>()
             for (key in metrics) {
                 val isFresh = fresh[key] != null && fresh[key].toString() != "null" && key !in retainedKeys
@@ -74,7 +79,19 @@ internal object DailyExportMerge {
             p["sources_by_type"] = JsonObject(sources)
             val oldSelected = oldProvenance?.get("selected_source")
             val newSelected = newProvenance?.get("selected_source")
-            if (oldSelected != null && newSelected != null && oldSelected != newSelected) {
+            val effectiveOrigins = sources.values
+                .flatMap { element ->
+                    (element as? kotlinx.serialization.json.JsonArray)
+                        ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                        ?: emptyList()
+                }.toSet()
+            val requested = newSelected?.jsonPrimitive?.contentOrNull
+            // A single requested source is not proof of pure origin after retention:
+            // the actual per-type provenance controls the selection_mode.
+            if (effectiveOrigins.size > 1 ||
+                (requested != null && effectiveOrigins.isNotEmpty() && requested !in effectiveOrigins) ||
+                (oldSelected != null && newSelected != null && oldSelected != newSelected)
+            ) {
                 p["selection_mode"] = JsonPrimitive("mixed_history")
                 p["selected_source"] = kotlinx.serialization.json.JsonNull
             }
