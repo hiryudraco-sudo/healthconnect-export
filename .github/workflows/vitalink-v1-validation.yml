@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - 'fix/vitalink-*'
+      - 'feat/vitalink-*'
   pull_request:
     branches:
       - fix/android13-health-permissions
+      - fix/vitalink-v1-integration
 
 permissions:
   contents: read
