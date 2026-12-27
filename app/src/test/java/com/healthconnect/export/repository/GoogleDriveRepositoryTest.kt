@@ -344,7 +344,8 @@ class GoogleDriveRepositoryTest {
                 assertEquals("mixed_history", provenance.getValue("selection_mode").jsonPrimitive.content)
                 assertEquals("""["fit"]""", provenance.getValue("sources_by_type").jsonObject.getValue("distance").toString())
                 // The fixture on disk stays unchanged; only a temporary upload body was generated.
-                assertTrue(local.readText().contains("total_distance_meters\\":900"))
+                val localJson = kotlinx.serialization.json.Json.parseToJsonElement(local.readText()).jsonObject
+                assertEquals("900", localJson.getValue("distance").jsonObject.getValue("total_distance_meters").jsonPrimitive.content)
                 verify(mockFiles, never()).delete(any())
                 verify(mockFiles, never()).create(any(), any())
             } finally {
