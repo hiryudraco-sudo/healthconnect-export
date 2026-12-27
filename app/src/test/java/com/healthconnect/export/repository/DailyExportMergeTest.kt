@@ -93,6 +93,30 @@ class DailyExportMergeTest {
         assertEquals("null", p.getValue("selected_source").toString())
     }
 
+    @Test
+    fun `historical Fit distance remains while Zepp steps refresh without erasing mixed provenance`() {
+        // Synthetic reproduction of 25 December's real structure; no personal health records committed.
+        val before = """{"date":"2026-12-25","steps":{"total_steps":6331,"records_count":50},"distance":{"total_distance_meters":4120.54,"records_count":20},"calories":{"total_calories_kcal":139,"records_count":5},"metadata":{"export_timestamp":"old"},"provenance":{"selection_mode":"mixed_history","selected_source":null,"sources_by_type":{"steps":["com.huami.watch.hmwatchmanager"],"distance":["com.google.android.apps.fitness"],"calories":["com.huami.watch.hmwatchmanager"]}}}"""
+        val update = """{"date":"2026-12-25","steps":{"total_steps":6360,"records_count":52},"distance":{"total_distance_meters":3050,"records_count":30},"calories":{"total_calories_kcal":150,"records_count":6},"metadata":{"export_timestamp":"new"},"provenance":{"selection_mode":"explicit","selected_source":"com.huami.watch.hmwatchmanager","sources_by_type":{"steps":["com.huami.watch.hmwatchmanager"],"distance":["com.huami.watch.hmwatchmanager"],"calories":["com.huami.watch.hmwatchmanager"]}}}"""
+        val once = DailyExportMerge.merge(before, update)
+        val merged = json.parseToJsonElement(once).jsonObject
+        assertEquals("6360", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+        assertEquals("4120.54", merged.getValue("distance").jsonObject.getValue("total_distance_meters").jsonPrimitive.content)
+        assertEquals("150", merged.getValue("calories").jsonObject.getValue("total_calories_kcal").jsonPrimitive.content)
+        val provenance = merged.getValue("provenance").jsonObject
+        assertEquals("mixed_history", provenance.getValue("selection_mode").jsonPrimitive.content)
+        assertEquals("null", provenance.getValue("selected_source").toString())
+        assertEquals(
+            """["com.google.android.apps.fitness"]""",
+            provenance.getValue("sources_by_type").jsonObject.getValue("distance").toString(),
+        )
+        // A retry with the same source snapshot must not change values or origins.
+        val twice = json.parseToJsonElement(DailyExportMerge.merge(once, update)).jsonObject
+        assertEquals(merged.getValue("steps"), twice.getValue("steps"))
+        assertEquals(merged.getValue("distance"), twice.getValue("distance"))
+        assertEquals(merged.getValue("provenance"), twice.getValue("provenance"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `different dates are never merged`() {
         DailyExportMerge.merge(
