@@ -151,6 +151,9 @@ data class SleepData(
 data class CaloriesData(
     @SerialName("total_calories_kcal") val totalCalories: Double,
     @SerialName("records_count") val recordsCount: Int,
+    @SerialName("observed_interval_minutes") val observedIntervalMinutes: Double? = null,
+    @SerialName("first_record_start_utc") val firstRecordStartUtc: String? = null,
+    @SerialName("last_record_end_utc") val lastRecordEndUtc: String? = null,
 )
 
 @Serializable
@@ -169,6 +172,9 @@ data class FloorsClimbedData(
 data class ActiveCaloriesData(
     @SerialName("total_calories_kcal") val totalCalories: Double,
     @SerialName("records_count") val recordsCount: Int,
+    @SerialName("observed_interval_minutes") val observedIntervalMinutes: Double? = null,
+    @SerialName("first_record_start_utc") val firstRecordStartUtc: String? = null,
+    @SerialName("last_record_end_utc") val lastRecordEndUtc: String? = null,
 )
 
 @Serializable
