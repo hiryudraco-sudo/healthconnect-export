@@ -409,7 +409,14 @@ class HealthConnectRepository(
         val filtered = filterByPreferredOrigin(records, selectedSourcePackage)
         if (filtered.isEmpty()) return null
         val total = filtered.sumOf { it.energy.inKilocalories }
-        return CaloriesData(totalCalories = total, recordsCount = filtered.size)
+        val observation = EnergyIntervalDiagnostics.summarize(filtered.map { it.startTime to it.endTime })
+        return CaloriesData(
+            totalCalories = total,
+            recordsCount = filtered.size,
+            observedIntervalMinutes = observation?.observedIntervalMinutes,
+            firstRecordStartUtc = observation?.firstRecordStartUtc,
+            lastRecordEndUtc = observation?.lastRecordEndUtc,
+        )
     }
 
     private fun extractDistance(
@@ -442,7 +449,14 @@ class HealthConnectRepository(
         val filtered = filterByPreferredOrigin(records, selectedSourcePackage)
         if (filtered.isEmpty()) return null
         val total = filtered.sumOf { it.energy.inKilocalories }
-        return ActiveCaloriesData(totalCalories = total, recordsCount = filtered.size)
+        val observation = EnergyIntervalDiagnostics.summarize(filtered.map { it.startTime to it.endTime })
+        return ActiveCaloriesData(
+            totalCalories = total,
+            recordsCount = filtered.size,
+            observedIntervalMinutes = observation?.observedIntervalMinutes,
+            firstRecordStartUtc = observation?.firstRecordStartUtc,
+            lastRecordEndUtc = observation?.lastRecordEndUtc,
+        )
     }
 
     private fun extractWeight(records: List<WeightRecord>): WeightData? {
