@@ -12,10 +12,10 @@ class SleepStageMappingTest {
             SleepSessionRecord.STAGE_TYPE_UNKNOWN to "Unknown",
             SleepSessionRecord.STAGE_TYPE_AWAKE to "Awake",
             SleepSessionRecord.STAGE_TYPE_SLEEPING to "Sleeping (stage unknown)",
-            SleepSessionRecord.STAGE_TYPE_AWAKE_OUT_OF_BED to "Out of bed",
-            SleepSessionRecord.STAGE_TYPE_SLEEPING_LIGHT to "Light sleep",
-            SleepSessionRecord.STAGE_TYPE_SLEEPING_DEEP to "Deep sleep",
-            SleepSessionRecord.STAGE_TYPE_SLEEPING_REM to "REM sleep",
+            SleepSessionRecord.STAGE_TYPE_OUT_OF_BED to "Out of bed",
+            SleepSessionRecord.STAGE_TYPE_LIGHT to "Light sleep",
+            SleepSessionRecord.STAGE_TYPE_DEEP to "Deep sleep",
+            SleepSessionRecord.STAGE_TYPE_REM to "REM sleep",
             SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED to "Awake in bed",
         )
         expected.forEach { (stage, name) ->
