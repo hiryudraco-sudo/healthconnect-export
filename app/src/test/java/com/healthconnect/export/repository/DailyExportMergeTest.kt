@@ -36,8 +36,10 @@ class DailyExportMergeTest {
         val provenance = merged.getValue("provenance").jsonObject
         assertEquals("mixed_history", provenance.getValue("selection_mode").jsonPrimitive.content)
         val sources = provenance.getValue("sources_by_type").jsonObject
-        assertEquals("zepp", sources.getValue("steps").toString().trim('[',']','"'))
+        // DT03 must not silently switch source even if the new source has more records.
+        assertEquals("fit", sources.getValue("steps").toString().trim('[',']','"'))
         assertEquals("fit", sources.getValue("distance").toString().trim('[',']','"'))
+        assertEquals("100", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
     }
 
 
@@ -48,6 +50,47 @@ class DailyExportMergeTest {
         val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, partial)).jsonObject
         assertEquals("2703", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
         assertEquals("53", merged.getValue("steps").jsonObject.getValue("records_count").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `source change cannot overwrite previously collected heart rate with more samples`() {
+        val previous = """{"date":"2026-12-26","heart_rate":{"avg_bpm":51,"records_count":5},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"heart_rate":["zepp"]}}}"""
+        val refreshed = """{"date":"2026-12-26","heart_rate":{"avg_bpm":89,"records_count":40},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"fit","sources_by_type":{"heart_rate":["fit"]}}}"""
+        val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
+        assertEquals("51", merged.getValue("heart_rate").jsonObject.getValue("avg_bpm").jsonPrimitive.content)
+        val p = merged.getValue("provenance").jsonObject
+        assertEquals("zepp", p.getValue("sources_by_type").jsonObject.getValue("heart_rate").toString().trim('[',']','"'))
+        assertEquals("mixed_history", p.getValue("selection_mode").jsonPrimitive.content)
+        assertTrue(p.getValue("selected_source").toString() == "null")
+    }
+
+    @Test
+    fun `calorie aggregates from two providers cannot silently replace each other`() {
+        val previous = """{"date":"2026-12-25","calories":{"total_calories_kcal":1715,"records_count":16},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"fit","sources_by_type":{"calories":["fit"]}}}"""
+        val refreshed = """{"date":"2026-12-25","calories":{"total_calories_kcal":139,"records_count":20},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"calories":["zepp"]}}}"""
+        val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
+        assertEquals("1715", merged.getValue("calories").jsonObject.getValue("total_calories_kcal").jsonPrimitive.content)
+        assertEquals("fit", merged.getValue("provenance").jsonObject.getValue("sources_by_type")
+            .jsonObject.getValue("calories").toString().trim('[',']','"'))
+    }
+
+    @Test
+    fun `same source can refresh when it supplies at least as many records`() {
+        val previous = """{"date":"2026-12-26","steps":{"total_steps":100,"records_count":2},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}"""
+        val refreshed = """{"date":"2026-12-26","steps":{"total_steps":140,"records_count":3},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}"""
+        val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
+        assertEquals("140", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+        assertEquals("explicit", merged.getValue("provenance").jsonObject.getValue("selection_mode").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `mixed origins are flagged even when old selected source is null`() {
+        val previous = """{"date":"2026-12-25","steps":{"total_steps":90,"records_count":10},"distance":{"total_distance_meters":1500,"records_count":2},"metadata":{},"provenance":{"selection_mode":"mixed_history","selected_source":null,"sources_by_type":{"steps":["zepp"],"distance":["fit"]}}}"""
+        val refreshed = """{"date":"2026-12-25","steps":{"total_steps":100,"records_count":11},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}"""
+        val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
+        val p = merged.getValue("provenance").jsonObject
+        assertEquals("mixed_history", p.getValue("selection_mode").jsonPrimitive.content)
+        assertEquals("null", p.getValue("selected_source").toString())
     }
 
     @Test(expected = IllegalArgumentException::class)
