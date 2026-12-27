@@ -9,6 +9,8 @@ import com.healthconnect.export.data.ExportFrequency
 import com.healthconnect.export.data.HealthDataType
 import com.healthconnect.export.testutil.FakeGoogleAuthProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
