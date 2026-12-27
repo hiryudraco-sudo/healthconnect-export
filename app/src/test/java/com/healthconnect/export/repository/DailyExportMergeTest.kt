@@ -10,13 +10,15 @@ class DailyExportMergeTest {
     private val json = Json
 
     @Test
-    fun `missing distance is retained while new step total wins`() {
+    fun `legacy steps without provenance are retained alongside missing distance`() {
         val previous = """{"date":"2026-11-24","steps":{"total_steps":100},"distance":{"total_distance_meters":500},"metadata":{"export_timestamp":"old"}}"""
-        val refreshed = """{"date":"2026-11-24","steps":{"total_steps":120},"metadata":{"export_timestamp":"new"}}"""
+        val refreshed = """{"date":"2026-11-24","steps":{"total_steps":120},"metadata":{"export_timestamp":"new"},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}"""
         val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
-        assertEquals("120", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+        assertEquals("100", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
         assertEquals("500", merged.getValue("distance").jsonObject.getValue("total_distance_meters").jsonPrimitive.content)
         assertEquals("new", merged.getValue("metadata").jsonObject.getValue("export_timestamp").jsonPrimitive.content)
+        assertEquals("mixed_history", merged.getValue("provenance").jsonObject.getValue("selection_mode").jsonPrimitive.content)
+        assertEquals("null", merged.getValue("provenance").jsonObject.getValue("selected_source").toString())
     }
 
     @Test
