@@ -110,15 +110,16 @@ class HumanReadableMapperTest {
     fun `sleepStageToString known values`() {
         assertEquals("Unknown", sleepStageToString(0))
         assertEquals("Awake", sleepStageToString(1))
-        assertEquals("Deep sleep", sleepStageToString(2))
-        assertEquals("Light sleep", sleepStageToString(3))
-        assertEquals("REM sleep", sleepStageToString(4))
-        assertEquals("Out of bed", sleepStageToString(5))
+        assertEquals("Sleeping (stage unknown)", sleepStageToString(2))
+        assertEquals("Out of bed", sleepStageToString(3))
+        assertEquals("Light sleep", sleepStageToString(4))
+        assertEquals("Deep sleep", sleepStageToString(5))
+        assertEquals("REM sleep", sleepStageToString(6))
+        assertEquals("Awake in bed", sleepStageToString(7))
     }
 
     @Test
     fun `sleepStageToString unknown value returns Other`() {
-        assertEquals("Other (6)", sleepStageToString(6))
         assertEquals("Other (42)", sleepStageToString(42))
     }
 
