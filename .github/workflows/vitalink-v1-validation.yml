@@ -33,6 +33,7 @@ jobs:
       - name: Kotlin compilation and unit tests (retry transient Maven 429 only)
         shell: bash
         run: |
+          set +e
           set -o pipefail
           for attempt in 1 2 3; do
             echo "Gradle attempt ${attempt}/3"
