@@ -117,6 +117,47 @@ class DailyExportMergeTest {
         assertEquals(merged.getValue("provenance"), twice.getValue("provenance"))
     }
 
+    @Test
+    fun `unknown legacy source blocks replacement and preserves uncertainty`() {
+        val previous = """{"date":"2026-12-25","distance":{"total_distance_meters":4321,"records_count":3},"metadata":{}}"""
+        val refreshed = """{"date":"2026-12-25","distance":{"total_distance_meters":9999,"records_count":9},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"distance":["zepp"]}}}"""
+        val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
+        assertEquals("4321", merged.getValue("distance").jsonObject.getValue("total_distance_meters").jsonPrimitive.content)
+        val provenance = merged.getValue("provenance").jsonObject
+        assertEquals("mixed_history", provenance.getValue("selection_mode").jsonPrimitive.content)
+        assertEquals("null", provenance.getValue("selected_source").toString())
+        assertFalse("distance" in provenance.getValue("sources_by_type").jsonObject)
+    }
+
+    @Test
+    fun `missing new per-type source also blocks replacement`() {
+        val previous = """{"date":"2026-12-25","steps":{"total_steps":123,"records_count":4},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"fit","sources_by_type":{"steps":["fit"]}}}"""
+        val refreshed = """{"date":"2026-12-25","steps":{"total_steps":456,"records_count":7},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{}}}"""
+        val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
+        assertEquals("123", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+        assertEquals("""["fit"]""", merged.getValue("provenance").jsonObject.getValue("sources_by_type")
+            .jsonObject.getValue("steps").toString())
+    }
+
+    @Test
+    fun `recovered homogeneous source returns to explicit without false mixed flag`() {
+        val previous = """{"date":"2026-12-25","steps":{"total_steps":90,"records_count":3},"metadata":{},"provenance":{"selection_mode":"mixed_history","selected_source":null,"sources_by_type":{"steps":["zepp"]}}}"""
+        val refreshed = """{"date":"2026-12-25","steps":{"total_steps":100,"records_count":4},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}"""
+        val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
+        assertEquals("100", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+        assertEquals("explicit", merged.getValue("provenance").jsonObject.getValue("selection_mode").jsonPrimitive.content)
+        assertEquals("zepp", merged.getValue("provenance").jsonObject.getValue("selected_source").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `new metric with verified origin can still be introduced`() {
+        val previous = """{"date":"2026-12-25","steps":{"total_steps":90,"records_count":3},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}"""
+        val refreshed = """{"date":"2026-12-25","steps":{"total_steps":99,"records_count":4},"calories":{"total_calories_kcal":13,"records_count":2},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"],"calories":["zepp"]}}}"""
+        val merged = json.parseToJsonElement(DailyExportMerge.merge(previous, refreshed)).jsonObject
+        assertEquals("13", merged.getValue("calories").jsonObject.getValue("total_calories_kcal").jsonPrimitive.content)
+        assertEquals("explicit", merged.getValue("provenance").jsonObject.getValue("selection_mode").jsonPrimitive.content)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `different dates are never merged`() {
         DailyExportMerge.merge(
