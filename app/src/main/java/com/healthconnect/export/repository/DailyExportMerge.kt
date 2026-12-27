@@ -60,9 +60,14 @@ internal object DailyExportMerge {
             val refreshedOrigin = newSources?.get(key)
             val changedOrigin = previousOrigin != null && refreshedOrigin != null &&
                 previousOrigin != refreshedOrigin
+            // Legacy exports can omit the per-metric origin. Treat this as
+            // unverified, not as permission to replace data from another app.
+            // Newly introduced metrics (oldValue == null) remain importable.
+            val unverifiedOrigin = oldValue != null && !isMissing &&
+                (previousOrigin == null || refreshedOrigin == null)
             // A lower record count from the SAME source can indicate partial sync.
             val isIncomplete = oldCount != null && newCount != null && newCount < oldCount
-            if ((isMissing || isIncomplete || changedOrigin) && oldValue != null) {
+            if ((isMissing || isIncomplete || changedOrigin || unverifiedOrigin) && oldValue != null) {
                 result[key] = oldValue
                 retainedKeys.add(key)
             }
@@ -77,7 +82,6 @@ internal object DailyExportMerge {
             }
             val p = (newProvenance ?: oldProvenance!!).toMutableMap()
             p["sources_by_type"] = JsonObject(sources)
-            val oldSelected = oldProvenance?.get("selected_source")
             val newSelected = newProvenance?.get("selected_source")
             val effectiveOrigins = sources.values
                 .flatMap { element ->
@@ -89,8 +93,7 @@ internal object DailyExportMerge {
             // A single requested source is not proof of pure origin after retention:
             // the actual per-type provenance controls the selection_mode.
             if (effectiveOrigins.size > 1 ||
-                (requested != null && effectiveOrigins.isNotEmpty() && requested !in effectiveOrigins) ||
-                (oldSelected != null && newSelected != null && oldSelected != newSelected)
+                (requested != null && effectiveOrigins.isNotEmpty() && requested !in effectiveOrigins)
             ) {
                 p["selection_mode"] = JsonPrimitive("mixed_history")
                 p["selected_source"] = kotlinx.serialization.json.JsonNull
