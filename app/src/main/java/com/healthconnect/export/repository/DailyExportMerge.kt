@@ -20,7 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
 internal object DailyExportMerge {
     private val json = Json { ignoreUnknownKeys = true }
     private val metrics = setOf(
-        "steps", "heart_rate", "sleep", "calories", "distance",
+        "steps", "heart_rate", "heart_rate_variability_rmssd", "sleep", "calories", "distance",
         "floors_climbed", "active_calories", "weight", "body_fat",
         "blood_pressure", "blood_glucose", "oxygen_saturation",
         "body_temperature", "respiratory_rate", "hydration",
