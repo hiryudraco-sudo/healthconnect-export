@@ -36,12 +36,16 @@ class HrvRmssdExportTest {
     )
 
     @Test
-    fun `HRV permission is requested when selected`() {
-        val permissions = repo.getPermissionsForTypes(setOf(HealthDataType.HEART_RATE_VARIABILITY_RMSSD))
+    fun `HRV permission is canonical and independent from heart rate`() {
+        val hrv = repo.getPermissionsForTypes(setOf(HealthDataType.HEART_RATE_VARIABILITY_RMSSD))
+        val heartRate = repo.getPermissionsForTypes(setOf(HealthDataType.HEART_RATE))
+        assertEquals(setOf("android.permission.health.READ_HEART_RATE_VARIABILITY"), hrv)
+        assertEquals(setOf("android.permission.health.READ_HEART_RATE"), heartRate)
         assertEquals(
             setOf(HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)),
-            permissions,
+            hrv,
         )
+        assertTrue(hrv.intersect(heartRate).isEmpty())
     }
 
     @Test
