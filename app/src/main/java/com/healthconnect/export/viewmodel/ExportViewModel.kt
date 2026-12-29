@@ -939,10 +939,13 @@ class ExportViewModel(
                 val missing = required - actualGranted
                 val missingNames =
                     missing.mapNotNull { perm ->
+                        // Permissions do not always share the data type enum name:
+                        // RMSSD records require READ_HEART_RATE_VARIABILITY (not _RMSSD).
+                        // Use the canonical mapping, not substring matching that
+                        // mislabels the missing HRV permission as Heart Rate.
                         val type =
                             HealthDataType.entries
-                                .sortedByDescending { it.name.length }
-                                .firstOrNull { perm.contains(it.name) }
+                                .firstOrNull { perm in healthRepo.getPermissionsForTypes(setOf(it)) }
                         if (type != null) {
                             val resName = "data_type_${type.name}"
                             val ctx = getApplication<Application>()
