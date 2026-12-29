@@ -79,7 +79,8 @@ private fun categoryForType(type: HealthDataType): DataTypeCategory =
         HealthDataType.EXERCISE, HealthDataType.SPEED,
         -> DataTypeCategory.ACTIVITY
 
-        HealthDataType.HEART_RATE, HealthDataType.RESTING_HEART_RATE,
+        HealthDataType.HEART_RATE, HealthDataType.HEART_RATE_VARIABILITY_RMSSD,
+        HealthDataType.RESTING_HEART_RATE,
         HealthDataType.BLOOD_PRESSURE, HealthDataType.BLOOD_GLUCOSE,
         HealthDataType.OXYGEN_SATURATION, HealthDataType.BODY_TEMPERATURE,
         HealthDataType.RESPIRATORY_RATE,
@@ -346,6 +347,7 @@ fun healthDataTypeDisplayName(type: HealthDataType): String =
     when (type) {
         HealthDataType.STEPS -> stringResource(R.string.data_type_STEPS)
         HealthDataType.HEART_RATE -> stringResource(R.string.data_type_HEART_RATE)
+        HealthDataType.HEART_RATE_VARIABILITY_RMSSD -> stringResource(R.string.data_type_HEART_RATE_VARIABILITY_RMSSD)
         HealthDataType.SLEEP -> stringResource(R.string.data_type_SLEEP)
         HealthDataType.CALORIES -> stringResource(R.string.data_type_CALORIES)
         HealthDataType.DISTANCE -> stringResource(R.string.data_type_DISTANCE)
@@ -370,6 +372,7 @@ private fun iconForType(type: HealthDataType): ImageVector =
     when (type) {
         HealthDataType.STEPS -> Icons.Default.DirectionsWalk
         HealthDataType.HEART_RATE -> Icons.Default.Favorite
+        HealthDataType.HEART_RATE_VARIABILITY_RMSSD -> Icons.Default.FavoriteBorder
         HealthDataType.SLEEP -> Icons.Default.Nightlight
         HealthDataType.CALORIES -> Icons.Default.LocalFireDepartment
         HealthDataType.DISTANCE -> Icons.Default.Straighten
