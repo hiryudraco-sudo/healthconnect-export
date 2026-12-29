@@ -578,7 +578,13 @@ class DataModelsSerializationTest {
     @Test
     fun `sleep effective duration is optional in historical exports`() {
         val oldJson =
-            """{"total_duration_minutes":474,"sleep_stages":{"Awake":41,"Light sleep":281,"Deep sleep":53,"REM sleep":99},"records_count":1}"""
+            """
+            {
+              "total_duration_minutes": 474,
+              "sleep_stages": {"Awake": 41, "Light sleep": 281, "Deep sleep": 53, "REM sleep": 99},
+              "records_count": 1
+            }
+            """.trimIndent()
         val old = json.decodeFromString<SleepData>(oldJson)
         assertNull(old.sleepDurationMinutes)
         val current = old.copy(sleepDurationMinutes = 433)
