@@ -552,6 +552,50 @@ class DataModelsSerializationTest {
     }
 
     // =============================================
+    @Test
+    fun `HRV RMSSD daily summary and source readings roundtrip`() {
+        val original =
+            DailyHealthRecord(
+                date = "2026-12-28",
+                hrvRmssd =
+                    HrvRmssdData(
+                        avgRmssdMs = 29.0,
+                        minRmssdMs = 24.0,
+                        maxRmssdMs = 34.0,
+                        recordsCount = 2,
+                        readings =
+                            listOf(
+                                HrvRmssdReading("2026-12-28T07:15+01:00", 24.0, "com.huami.watch.hmwatchmanager"),
+                                HrvRmssdReading("2026-12-28T08:15+01:00", 34.0, "com.huami.watch.hmwatchmanager"),
+                            ),
+                    ),
+                metadata = ExportMetadata("1.13-qa", "2026-12-29T14:37:00Z", "Europe/Paris"),
+            )
+        val encoded = json.encodeToString(DailyHealthRecord.serializer(), original)
+        assertTrue(encoded.contains("heart_rate_variability_rmssd"))
+        assertTrue(encoded.contains("rmssd_ms"))
+        val decoded = json.decodeFromString<DailyHealthRecord>(encoded)
+        assertEquals(original.hrvRmssd, decoded.hrvRmssd)
+    }
+
+    @Test
+    fun `sleep effective duration is optional in historical exports`() {
+        val oldJson =
+            """
+            {
+              "total_duration_minutes": 474,
+              "sleep_stages": {"Awake": 41, "Light sleep": 281, "Deep sleep": 53, "REM sleep": 99},
+              "records_count": 1
+            }
+            """.trimIndent()
+        val old = json.decodeFromString<SleepData>(oldJson)
+        assertNull(old.sleepDurationMinutes)
+        val current = old.copy(sleepDurationMinutes = 433)
+        val roundtrip = json.decodeFromString<SleepData>(json.encodeToString(SleepData.serializer(), current))
+        assertEquals(474L, roundtrip.totalDurationMinutes)
+        assertEquals(433L, roundtrip.sleepDurationMinutes)
+    }
+
     // SleepData edge cases
     // =============================================
 

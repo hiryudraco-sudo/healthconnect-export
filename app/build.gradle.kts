@@ -14,8 +14,8 @@ android {
         applicationId = "com.healthconnect.export"
         minSdk = 28
         targetSdk = 37
-        versionCode = 17
-        versionName = "1.13"
+        versionCode = 18
+        versionName = "1.14"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -123,6 +123,11 @@ kotlin {
 
 // Workaround for Gradle 9.x no-daemon mode: ensure binary results directory exists
 tasks.withType<Test>().configureEach {
+    // Robolectric loads Android instrumented jars during test execution, outside
+    // Gradle dependency resolution. Its default repo1.maven.org endpoint has
+    // repeatedly returned HTTP 429 on GitHub Actions. Use the canonical Maven
+    // Central endpoint for this runtime resolver instead.
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

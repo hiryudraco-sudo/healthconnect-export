@@ -121,6 +121,8 @@ class HealthConnectRepository(
             when (type) {
                 HealthDataType.STEPS -> permissions.add(HealthPermission.getReadPermission(StepsRecord::class))
                 HealthDataType.HEART_RATE -> permissions.add(HealthPermission.getReadPermission(HeartRateRecord::class))
+                HealthDataType.HEART_RATE_VARIABILITY_RMSSD ->
+                    permissions.add(HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class))
                 HealthDataType.SLEEP -> permissions.add(HealthPermission.getReadPermission(SleepSessionRecord::class))
                 HealthDataType.CALORIES -> permissions.add(HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class))
                 HealthDataType.DISTANCE -> permissions.add(HealthPermission.getReadPermission(DistanceRecord::class))
@@ -378,7 +380,26 @@ class HealthConnectRepository(
         )
     }
 
-    private fun extractSleep(records: List<SleepSessionRecord>): SleepData? {
+    internal fun extractHrvRmssd(
+        records: List<HeartRateVariabilityRmssdRecord>,
+        selectedSourcePackage: String? = null,
+    ): HrvRmssdData? {
+        val filtered = filterByPreferredOrigin(records, selectedSourcePackage)
+        if (filtered.isEmpty()) return null
+        val values = filtered.map { it.heartRateVariabilityMillis }
+        return HrvRmssdData(
+            avgRmssdMs = values.average(),
+            minRmssdMs = values.min(),
+            maxRmssdMs = values.max(),
+            recordsCount = filtered.size,
+            readings = filtered
+                .sortedBy { it.time }
+                .map { HrvRmssdReading(localIso(it.time, it.zoneOffset), it.heartRateVariabilityMillis, sourceOf(it)) }
+                .capReadings(),
+        )
+    }
+
+    internal fun extractSleepForTest(records: List<SleepSessionRecord>): SleepData? {
         if (records.isEmpty()) return null
         val totalMinutes =
             records.sumOf {
@@ -394,9 +415,16 @@ class HealthConnectRepository(
                 }
             }
         }
+        // A session includes awake intervals: the legacy field must remain
+        // unchanged to preserve compatibility with existing archived JSON.
+        // Count only recognised sleep stages; do not silently treat an unknown
+        // or unclassified interval as sleep.
+        val asleepMinutes = listOf("Light sleep", "Deep sleep", "REM sleep")
+            .sumOf { stageDurations[it] ?: 0L }
         return SleepData(
             totalDurationMinutes = totalMinutes,
             sleepStages = stageDurations,
+            sleepDurationMinutes = asleepMinutes.takeIf { it > 0L },
             recordsCount = records.size,
         )
     }
@@ -676,11 +704,18 @@ class HealthConnectRepository(
                     { r, _ -> extractHeartRate(r as List<HeartRateRecord>) },
                     { r, d -> r.copy(heartRate = d as HeartRateData?) },
                 ),
+            HealthDataType.HEART_RATE_VARIABILITY_RMSSD to
+                TypeHandler(
+                    HeartRateVariabilityRmssdRecord::class,
+                    { (it as HeartRateVariabilityRmssdRecord).time },
+                    { r, p -> extractHrvRmssd(r as List<HeartRateVariabilityRmssdRecord>, p) },
+                    { r, d -> r.copy(hrvRmssd = d as HrvRmssdData?) },
+                ),
             HealthDataType.SLEEP to
                 TypeHandler(
                     SleepSessionRecord::class,
                     { (it as SleepSessionRecord).startTime },
-                    { r, _ -> extractSleep(r as List<SleepSessionRecord>) },
+                    { r, _ -> extractSleepForTest(r as List<SleepSessionRecord>) },
                     { r, d -> r.copy(sleep = d as SleepData?) },
                 ),
             HealthDataType.CALORIES to
@@ -844,6 +879,7 @@ class HealthConnectRepository(
             val contributingRecords =
                 when (type) {
                     HealthDataType.STEPS,
+                    HealthDataType.HEART_RATE_VARIABILITY_RMSSD,
                     HealthDataType.CALORIES,
                     HealthDataType.DISTANCE,
                     HealthDataType.FLOORS_CLIMBED,

@@ -59,6 +59,7 @@
     <!-- Data type names -->
     <string name="data_type_STEPS">Steps</string>
     <string name="data_type_HEART_RATE">Heart Rate</string>
+    <string name="data_type_HEART_RATE_VARIABILITY_RMSSD">Heart rate variability (RMSSD)</string>
     <string name="data_type_SLEEP">Sleep</string>
     <string name="data_type_CALORIES">Calories</string>
     <string name="data_type_DISTANCE">Distance</string>

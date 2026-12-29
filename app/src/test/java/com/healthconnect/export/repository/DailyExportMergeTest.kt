@@ -160,6 +160,19 @@ class DailyExportMergeTest {
         assertEquals("explicit", merged.getValue("provenance").jsonObject.getValue("selection_mode").jsonPrimitive.content)
     }
 
+    @Test
+    fun `new HRV metric merges with Zepp provenance and is retained on partial refresh`() {
+        val previous = """{"date":"2026-12-28","steps":{"total_steps":100,"records_count":3},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}"""
+        val refreshed = """{"date":"2026-12-28","steps":{"total_steps":120,"records_count":4},"heart_rate_variability_rmssd":{"avg_rmssd_ms":29.0,"min_rmssd_ms":22.0,"max_rmssd_ms":38.0,"records_count":2},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"],"heart_rate_variability_rmssd":["zepp"]}}}"""
+        val merged = DailyExportMerge.merge(previous, refreshed)
+        val parsed = json.parseToJsonElement(merged).jsonObject
+        assertEquals("29.0", parsed.getValue("heart_rate_variability_rmssd").jsonObject.getValue("avg_rmssd_ms").jsonPrimitive.content)
+        assertEquals("""["zepp"]""", parsed.getValue("provenance").jsonObject.getValue("sources_by_type").jsonObject.getValue("heart_rate_variability_rmssd").toString())
+        val partial = """{"date":"2026-12-28","steps":{"total_steps":130,"records_count":5},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}"""
+        val twice = json.parseToJsonElement(DailyExportMerge.merge(merged, partial)).jsonObject
+        assertEquals(parsed.getValue("heart_rate_variability_rmssd"), twice.getValue("heart_rate_variability_rmssd"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `different dates are never merged`() {
         DailyExportMerge.merge(
