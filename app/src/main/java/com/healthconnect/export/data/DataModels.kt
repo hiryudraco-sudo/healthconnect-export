@@ -162,10 +162,10 @@ data class HeartRateData(
 data class SleepData(
     @SerialName("total_duration_minutes") val totalDurationMinutes: Long,
     @SerialName("sleep_stages") val sleepStages: Map<String, Long>,
-    // Backward compatible: total_duration_minutes remains the full session
-    // including awake periods. sleep_duration_minutes excludes reported Awake.
-    @SerialName("sleep_duration_minutes") val sleepDurationMinutes: Long? = null,
     @SerialName("records_count") val recordsCount: Int,
+    // Backward compatible: total_duration_minutes remains the full session
+    // including awake periods. Null when no recognised sleep stages were supplied.
+    @SerialName("sleep_duration_minutes") val sleepDurationMinutes: Long? = null,
 )
 
 @Serializable
