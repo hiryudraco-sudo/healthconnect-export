@@ -104,7 +104,10 @@ sealed class DriveStatus {
 
 class ExportViewModel(
     application: Application,
+    statusSource: ScheduleStatusSource,
 ) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, WorkManagerScheduleStatusSource(application))
+
     /** Scope for export operations. Made internal for testability. */
     internal var exportScope: CoroutineScope = viewModelScope
 
@@ -129,7 +132,7 @@ class ExportViewModel(
             healthRepo = healthRepo,
         )
     val scheduleManager =
-        ScheduleManager(getApplication()) { update ->
+        ScheduleManager(getApplication(), statusSource) { update ->
             _uiState.update(update)
         }
 
@@ -206,6 +209,7 @@ class ExportViewModel(
         // Re-schedule the periodic export without popping a confirmation
         // snackbar at every app start.
         scheduleManager.scheduleExport(_uiState.value, showMessage = false)
+        scheduleManager.observeStatus(viewModelScope)
         // A configured background delivery cannot read anything without the
         // background-read permission, so ask for it right away instead of letting
         // the schedule run and fail silently.
@@ -935,10 +939,13 @@ class ExportViewModel(
                 val missing = required - actualGranted
                 val missingNames =
                     missing.mapNotNull { perm ->
+                        // Permissions do not always share the data type enum name:
+                        // RMSSD records require READ_HEART_RATE_VARIABILITY (not _RMSSD).
+                        // Use the canonical mapping, not substring matching that
+                        // mislabels the missing HRV permission as Heart Rate.
                         val type =
                             HealthDataType.entries
-                                .sortedByDescending { it.name.length }
-                                .firstOrNull { perm.contains(it.name) }
+                                .firstOrNull { perm in healthRepo.getPermissionsForTypes(setOf(it)) }
                         if (type != null) {
                             val resName = "data_type_${type.name}"
                             val ctx = getApplication<Application>()

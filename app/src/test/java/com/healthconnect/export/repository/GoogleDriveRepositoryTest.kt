@@ -9,6 +9,8 @@ import com.healthconnect.export.data.ExportFrequency
 import com.healthconnect.export.data.HealthDataType
 import com.healthconnect.export.testutil.FakeGoogleAuthProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
@@ -290,63 +292,111 @@ class GoogleDriveRepositoryTest {
     }
 
     @Test
-    fun `uploadFile deletes existing file then creates new one`() {
+    fun `uploadFile updates an existing JSON preserving its id`() {
         runBlocking {
-
-            // First execute (findFolder): returns existing folder
-            // Second execute (check existing files): returns existing file
-            whenever(mockFiles.list()).thenReturn(mockListRequest)
-            whenever(mockListRequest.execute()).thenReturn(
-                mockFolderListResponse, // folder found
-                mockFileListResponse, // existing file found
-            )
-
-            whenever(mockFiles.create(any(), any())).thenReturn(mockCreateRequest)
-            whenever(mockCreateRequest.execute()).thenReturn(mockCreatedFile)
-
-            val result = repoSpy.uploadFile(localTestFile, "HealthConnectExport/test.json")
-
-            assertEquals("new_file_id", result)
-            // Existing file was deleted first
-            verify(mockFiles).delete(eq("existing_file_id"))
-            verify(mockDeleteRequest).execute()
-            // Then new file was created
-            verify(mockFiles).create(any(), any())
-            verify(mockFiles, never()).update(any(), any(), any())
+            val local = File.createTempFile("health_2026-11-24", ".json")
+            try {
+                local.writeText("""{"date":"2026-11-24","steps":{"total_steps":42},"metadata":{}}""")
+                whenever(mockFiles.list()).thenReturn(mockListRequest)
+                whenever(mockListRequest.execute()).thenReturn(mockFolderListResponse, mockFileListResponse)
+                val getRequest = mock<Drive.Files.Get>()
+                whenever(mockFiles.get("existing_file_id")).thenReturn(getRequest)
+                whenever(getRequest.executeMediaAsInputStream()).thenReturn(
+                    """{"date":"2026-11-24","distance":{"total_distance_meters":100},"metadata":{}}""".byteInputStream(),
+                )
+                whenever(mockFiles.update(eq("existing_file_id"), any(), any())).thenReturn(mockUpdateRequest)
+                val result = repoSpy.uploadFile(local, "HealthConnectExport/${local.name}")
+                assertEquals("updated_file_id", result)
+                verify(mockFiles, never()).delete(any())
+                verify(mockFiles, never()).create(any(), any())
+                verify(mockFiles).update(eq("existing_file_id"), any(), any())
+            } finally {
+                local.delete()
+            }
         }
     }
 
     @Test
-    fun `uploadFile deletes multiple existing files then creates new one`() {
+    fun `isolated Drive update retains Fit distance while refreshing Zepp metrics`() {
         runBlocking {
+            // No network, Drive account, or personal health values: both API calls are mocks.
+            val local = File.createTempFile("health_2026-12-25", ".json")
+            try {
+                local.writeText("""{"date":"2026-12-25","steps":{"total_steps":120,"records_count":6},"distance":{"total_distance_meters":900,"records_count":8},"metadata":{"export_timestamp":"new"},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"],"distance":["zepp"]}}}""")
+                val historical = """{"date":"2026-12-25","steps":{"total_steps":100,"records_count":4},"distance":{"total_distance_meters":1500,"records_count":5},"metadata":{"export_timestamp":"old"},"provenance":{"selection_mode":"mixed_history","selected_source":null,"sources_by_type":{"steps":["zepp"],"distance":["fit"]}}}"""
+                whenever(mockFiles.list()).thenReturn(mockListRequest)
+                whenever(mockListRequest.execute()).thenReturn(mockFolderListResponse, mockFileListResponse)
+                val getRequest = mock<Drive.Files.Get>()
+                whenever(mockFiles.get("existing_file_id")).thenReturn(getRequest)
+                whenever(getRequest.executeMediaAsInputStream()).thenReturn(historical.byteInputStream())
+                var preparedUpload: String? = null
+                whenever(mockFiles.update(eq("existing_file_id"), any(), any())).thenAnswer { call ->
+                    val media = call.arguments[2] as com.google.api.client.http.FileContent
+                    preparedUpload = media.file.readText()
+                    mockUpdateRequest
+                }
 
+                assertEquals("updated_file_id", repoSpy.uploadFile(local, "HealthConnectExport/${local.name}"))
+                val merged = kotlinx.serialization.json.Json.parseToJsonElement(preparedUpload!!).jsonObject
+                assertEquals("120", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+                assertEquals("1500", merged.getValue("distance").jsonObject.getValue("total_distance_meters").jsonPrimitive.content)
+                val provenance = merged.getValue("provenance").jsonObject
+                assertEquals("mixed_history", provenance.getValue("selection_mode").jsonPrimitive.content)
+                assertEquals("""["fit"]""", provenance.getValue("sources_by_type").jsonObject.getValue("distance").toString())
+                // The fixture on disk stays unchanged; only a temporary upload body was generated.
+                val localJson = kotlinx.serialization.json.Json.parseToJsonElement(local.readText()).jsonObject
+                assertEquals("900", localJson.getValue("distance").jsonObject.getValue("total_distance_meters").jsonPrimitive.content)
+                verify(mockFiles, never()).delete(any())
+                verify(mockFiles, never()).create(any(), any())
+            } finally {
+                local.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `isolated Drive update keeps unknown-origin legacy metric`() {
+        runBlocking {
+            val local = File.createTempFile("health_2026-12-25", ".json")
+            try {
+                local.writeText("""{"date":"2026-12-25","steps":{"total_steps":500,"records_count":8},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}""")
+                whenever(mockFiles.list()).thenReturn(mockListRequest)
+                whenever(mockListRequest.execute()).thenReturn(mockFolderListResponse, mockFileListResponse)
+                val getRequest = mock<Drive.Files.Get>()
+                whenever(mockFiles.get("existing_file_id")).thenReturn(getRequest)
+                whenever(getRequest.executeMediaAsInputStream()).thenReturn(
+                    """{"date":"2026-12-25","steps":{"total_steps":300,"records_count":5},"metadata":{}}""".byteInputStream(),
+                )
+                var preparedUpload: String? = null
+                whenever(mockFiles.update(eq("existing_file_id"), any(), any())).thenAnswer { call ->
+                    preparedUpload = (call.arguments[2] as com.google.api.client.http.FileContent).file.readText()
+                    mockUpdateRequest
+                }
+
+                assertEquals("updated_file_id", repoSpy.uploadFile(local, "HealthConnectExport/${local.name}"))
+                val merged = kotlinx.serialization.json.Json.parseToJsonElement(preparedUpload!!).jsonObject
+                assertEquals("300", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+                assertEquals("mixed_history", merged.getValue("provenance").jsonObject.getValue("selection_mode").jsonPrimitive.content)
+                assertEquals("null", merged.getValue("provenance").jsonObject.getValue("selected_source").toString())
+            } finally {
+                local.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `uploadFile refuses ambiguous duplicates without deleting anything`() {
+        runBlocking {
             val file1 = mock<com.google.api.services.drive.model.File>()
-            whenever(file1.id).thenReturn("file_1_id")
             val file2 = mock<com.google.api.services.drive.model.File>()
-            whenever(file2.id).thenReturn("file_2_id")
             val multiFileResponse = mock<com.google.api.services.drive.model.FileList>()
             whenever(multiFileResponse.files).thenReturn(listOf(file1, file2))
-
-            // First execute (findFolder): returns existing folder
-            // Second execute (check existing files): returns multiple files
             whenever(mockFiles.list()).thenReturn(mockListRequest)
-            whenever(mockListRequest.execute()).thenReturn(
-                mockFolderListResponse, // folder found
-                multiFileResponse, // multiple existing files
-            )
-
-            whenever(mockFiles.create(any(), any())).thenReturn(mockCreateRequest)
-            whenever(mockCreateRequest.execute()).thenReturn(mockCreatedFile)
-
+            whenever(mockListRequest.execute()).thenReturn(mockFolderListResponse, multiFileResponse)
             val result = repoSpy.uploadFile(localTestFile, "HealthConnectExport/test.json")
-
-            assertEquals("new_file_id", result)
-            // Both existing files were deleted
-            verify(mockFiles, times(2)).delete(any())
-            verify(mockFiles).delete(eq("file_1_id"))
-            verify(mockFiles).delete(eq("file_2_id"))
-            // Then new file was created
-            verify(mockFiles).create(any(), any())
+            assertNull(result)
+            verify(mockFiles, never()).delete(any())
+            verify(mockFiles, never()).create(any(), any())
             verify(mockFiles, never()).update(any(), any(), any())
         }
     }
@@ -522,25 +572,18 @@ class GoogleDriveRepositoryTest {
     }
 
     @Test
-    fun `uploadFile returns null when existing file delete throws`() {
+    fun `uploadFile retains remote file if the existing JSON cannot be read`() {
         runBlocking {
-
             whenever(mockFiles.list()).thenReturn(mockListRequest)
-            whenever(mockListRequest.execute()).thenReturn(
-                mockFolderListResponse, // folder found
-                mockFileListResponse, // existing file found
-            )
-
-            // Delete throws — should be caught and return null
-            whenever(mockFiles.delete(any())).thenReturn(mockDeleteRequest)
-            whenever(mockDeleteRequest.execute()).thenThrow(RuntimeException("Delete failed"))
-
+            whenever(mockListRequest.execute()).thenReturn(mockFolderListResponse, mockFileListResponse)
+            val getRequest = mock<Drive.Files.Get>()
+            whenever(mockFiles.get("existing_file_id")).thenReturn(getRequest)
+            whenever(getRequest.executeMediaAsInputStream()).thenThrow(RuntimeException("Drive download failed"))
             val result = repoSpy.uploadFile(localTestFile, "HealthConnectExport/test.json")
-
             assertNull(result)
-            verify(mockFiles).delete(eq("existing_file_id"))
-            // Create should NOT be called since delete failed
+            verify(mockFiles, never()).delete(any())
             verify(mockFiles, never()).create(any(), any())
+            verify(mockFiles, never()).update(any(), any(), any())
         }
     }
 

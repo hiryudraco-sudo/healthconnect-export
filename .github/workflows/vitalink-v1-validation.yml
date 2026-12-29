@@ -1,0 +1,71 @@
+name: Vitalink V1 validation
+
+on:
+  push:
+    branches:
+      - 'fix/vitalink-*'
+      - 'feat/vitalink-*'
+  pull_request:
+    branches:
+      - fix/android13-health-permissions
+      - fix/vitalink-v1-integration
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+      - name: Configure Android SDK
+        run: echo "sdk.dir=${ANDROID_HOME}" > local.properties
+      - name: Kotlin compilation and unit tests (retry transient Maven 429 only)
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "Gradle attempt ${attempt}/3"
+            ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --stacktrace --max-workers=2 2>&1 | tee gradle-test-attempt.log
+            status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -Eq '429|Too Many Requests' gradle-test-attempt.log || [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            echo "Transient Maven rate limit detected; retrying after backoff"
+            sleep $((attempt * 20))
+          done
+          exit 1
+      - name: Ktlint
+        run: ./gradlew ktlintCheck
+      - name: Assemble QA APK as a separate Android app
+        run: ./gradlew :app:assembleQa
+      - name: Upload parallel-install QA APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitalink-v1-qa-apk
+          path: app/build/outputs/apk/qa/app-qa.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitalink-v1-test-results
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/**/*.xml
+          retention-days: 7

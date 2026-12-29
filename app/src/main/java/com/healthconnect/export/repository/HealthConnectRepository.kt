@@ -2,6 +2,7 @@ package com.healthconnect.export.repository
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.annotation.VisibleForTesting
@@ -106,7 +107,7 @@ class HealthConnectRepository(
      * Возвращает ActivityResultContract для запроса разрешений Health Connect
      */
     fun createPermissionRequestContract(): ActivityResultContract<Set<String>, Set<String>> =
-        PermissionController.createRequestPermissionResultContract(context.packageName)
+        PermissionController.createRequestPermissionResultContract()
 
     /**
      * Возвращает набор Health Connect разрешений для указанных типов данных
@@ -120,6 +121,8 @@ class HealthConnectRepository(
             when (type) {
                 HealthDataType.STEPS -> permissions.add(HealthPermission.getReadPermission(StepsRecord::class))
                 HealthDataType.HEART_RATE -> permissions.add(HealthPermission.getReadPermission(HeartRateRecord::class))
+                HealthDataType.HEART_RATE_VARIABILITY_RMSSD ->
+                    permissions.add(HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class))
                 HealthDataType.SLEEP -> permissions.add(HealthPermission.getReadPermission(SleepSessionRecord::class))
                 HealthDataType.CALORIES -> permissions.add(HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class))
                 HealthDataType.DISTANCE -> permissions.add(HealthPermission.getReadPermission(DistanceRecord::class))
@@ -160,16 +163,24 @@ class HealthConnectRepository(
      * Android 14+ it reflects the user-granted `READ_HEALTH_DATA_IN_BACKGROUND`
      * permission, which the scheduled workers need to read anything at all.
      */
+    suspend fun backgroundReadDiagnostic(): String {
+        val c = client ?: return "Health Connect client unavailable"
+        val feature = runCatching {
+            c.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)
+        }.getOrNull()
+        val granted = runCatching {
+            c.permissionController.getGrantedPermissions().contains(BACKGROUND_READ_PERMISSION)
+        }.getOrNull()
+        return "SDK=${android.os.Build.VERSION.SDK_INT}, background feature=$feature, granted=$granted"
+    }
+
     suspend fun hasBackgroundReadPermission(): Boolean {
         val c = client ?: return false
         val featureStatus =
             runCatching {
                 c.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)
             }.getOrNull()
-        if (featureStatus != null && featureStatus != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
-            return true
-        }
-        if (featureStatus == null) return true
+        if (featureStatus != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) return false
         return runCatching {
             c.permissionController.getGrantedPermissions().contains(BACKGROUND_READ_PERMISSION)
         }.getOrDefault(false)
@@ -251,6 +262,8 @@ class HealthConnectRepository(
     ): List<T> {
         val c = client ?: return emptyList()
         val allRecords = mutableListOf<T>()
+        val seenIds = mutableSetOf<String>()
+        val seenPageTokens = mutableSetOf<String>()
         var pageToken: String? = null
         var pageCount = 0
         val maxPages = 100 // Safety limit to prevent infinite loops
@@ -278,12 +291,28 @@ class HealthConnectRepository(
                 Log.w(TAG, "readAllPages: empty page with non-null pageToken, stopping")
                 break
             }
-            allRecords.addAll(response.records)
-            pageToken = response.pageToken
+            val newRecords =
+                response.records.filter { record ->
+                    val id = record.metadata.id
+                    id.isBlank() || seenIds.add(id)
+                }
+            val duplicates = recordsOnPage - newRecords.size
             Log.d(
                 TAG,
-                "readAllPages(${request.recordType.simpleName}): page=$pageCount, got=$recordsOnPage, total=${allRecords.size}, nextToken=$pageToken",
+                "readAllPages($typeName): page=$pageCount, received=$recordsOnPage, " +
+                    "uniqueOnPage=${newRecords.size}, duplicates=$duplicates, totalUnique=${allRecords.size + newRecords.size}",
             )
+            if (recordsOnPage > 0 && newRecords.isEmpty()) {
+                Log.w(TAG, "readAllPages($typeName): page contains only previously seen records; stopping")
+                break
+            }
+            allRecords.addAll(newRecords)
+            val nextToken = response.pageToken
+            if (nextToken != null && (nextToken == pageToken || !seenPageTokens.add(nextToken))) {
+                Log.w(TAG, "readAllPages($typeName): repeated pagination token; stopping")
+                break
+            }
+            pageToken = nextToken
         } while (pageToken != null)
         return allRecords
     }
@@ -351,7 +380,26 @@ class HealthConnectRepository(
         )
     }
 
-    private fun extractSleep(records: List<SleepSessionRecord>): SleepData? {
+    internal fun extractHrvRmssd(
+        records: List<HeartRateVariabilityRmssdRecord>,
+        selectedSourcePackage: String? = null,
+    ): HrvRmssdData? {
+        val filtered = filterByPreferredOrigin(records, selectedSourcePackage)
+        if (filtered.isEmpty()) return null
+        val values = filtered.map { it.heartRateVariabilityMillis }
+        return HrvRmssdData(
+            avgRmssdMs = values.average(),
+            minRmssdMs = values.min(),
+            maxRmssdMs = values.max(),
+            recordsCount = filtered.size,
+            readings = filtered
+                .sortedBy { it.time }
+                .map { HrvRmssdReading(localIso(it.time, it.zoneOffset), it.heartRateVariabilityMillis, sourceOf(it)) }
+                .capReadings(),
+        )
+    }
+
+    internal fun extractSleepForTest(records: List<SleepSessionRecord>): SleepData? {
         if (records.isEmpty()) return null
         val totalMinutes =
             records.sumOf {
@@ -367,9 +415,16 @@ class HealthConnectRepository(
                 }
             }
         }
+        // A session includes awake intervals: the legacy field must remain
+        // unchanged to preserve compatibility with existing archived JSON.
+        // Count only recognised sleep stages; do not silently treat an unknown
+        // or unclassified interval as sleep.
+        val asleepMinutes = listOf("Light sleep", "Deep sleep", "REM sleep")
+            .sumOf { stageDurations[it] ?: 0L }
         return SleepData(
             totalDurationMinutes = totalMinutes,
             sleepStages = stageDurations,
+            sleepDurationMinutes = asleepMinutes.takeIf { it > 0L },
             recordsCount = records.size,
         )
     }
@@ -382,7 +437,14 @@ class HealthConnectRepository(
         val filtered = filterByPreferredOrigin(records, selectedSourcePackage)
         if (filtered.isEmpty()) return null
         val total = filtered.sumOf { it.energy.inKilocalories }
-        return CaloriesData(totalCalories = total, recordsCount = filtered.size)
+        val observation = EnergyIntervalDiagnostics.summarize(filtered.map { it.startTime to it.endTime })
+        return CaloriesData(
+            totalCalories = total,
+            recordsCount = filtered.size,
+            observedIntervalMinutes = observation?.observedIntervalMinutes,
+            firstRecordStartUtc = observation?.firstRecordStartUtc,
+            lastRecordEndUtc = observation?.lastRecordEndUtc,
+        )
     }
 
     private fun extractDistance(
@@ -415,7 +477,14 @@ class HealthConnectRepository(
         val filtered = filterByPreferredOrigin(records, selectedSourcePackage)
         if (filtered.isEmpty()) return null
         val total = filtered.sumOf { it.energy.inKilocalories }
-        return ActiveCaloriesData(totalCalories = total, recordsCount = filtered.size)
+        val observation = EnergyIntervalDiagnostics.summarize(filtered.map { it.startTime to it.endTime })
+        return ActiveCaloriesData(
+            totalCalories = total,
+            recordsCount = filtered.size,
+            observedIntervalMinutes = observation?.observedIntervalMinutes,
+            firstRecordStartUtc = observation?.firstRecordStartUtc,
+            lastRecordEndUtc = observation?.lastRecordEndUtc,
+        )
     }
 
     private fun extractWeight(records: List<WeightRecord>): WeightData? {
@@ -635,11 +704,18 @@ class HealthConnectRepository(
                     { r, _ -> extractHeartRate(r as List<HeartRateRecord>) },
                     { r, d -> r.copy(heartRate = d as HeartRateData?) },
                 ),
+            HealthDataType.HEART_RATE_VARIABILITY_RMSSD to
+                TypeHandler(
+                    HeartRateVariabilityRmssdRecord::class,
+                    { (it as HeartRateVariabilityRmssdRecord).time },
+                    { r, p -> extractHrvRmssd(r as List<HeartRateVariabilityRmssdRecord>, p) },
+                    { r, d -> r.copy(hrvRmssd = d as HrvRmssdData?) },
+                ),
             HealthDataType.SLEEP to
                 TypeHandler(
                     SleepSessionRecord::class,
                     { (it as SleepSessionRecord).startTime },
-                    { r, _ -> extractSleep(r as List<SleepSessionRecord>) },
+                    { r, _ -> extractSleepForTest(r as List<SleepSessionRecord>) },
                     { r, d -> r.copy(sleep = d as SleepData?) },
                 ),
             HealthDataType.CALORIES to
@@ -800,7 +876,31 @@ class HealthConnectRepository(
         byDay.forEach { (dateStr, records) ->
             // Only reachable if the caller seeded daysMap with a different window.
             val existing = daysMap[dateStr] ?: return@forEach
-            daysMap[dateStr] = handler.updateRecord(existing, handler.extract(records, selectedSourcePackage))
+            val contributingRecords =
+                when (type) {
+                    HealthDataType.STEPS,
+                    HealthDataType.HEART_RATE_VARIABILITY_RMSSD,
+                    HealthDataType.CALORIES,
+                    HealthDataType.DISTANCE,
+                    HealthDataType.FLOORS_CLIMBED,
+                    HealthDataType.ACTIVE_CALORIES,
+                    -> filterByPreferredOrigin(records, selectedSourcePackage)
+                    HealthDataType.HEART_RATE -> records.filter { (it as HeartRateRecord).samples.isNotEmpty() }
+                    HealthDataType.SPEED -> records.filter { (it as SpeedRecord).samples.isNotEmpty() }
+                    HealthDataType.MENSTRUATION -> records.take(1)
+                    else -> records
+                }
+            val extracted = handler.extract(records, selectedSourcePackage)
+            val updated = handler.updateRecord(existing, extracted)
+            val provenance = existing.provenance
+            daysMap[dateStr] =
+                if (extracted != null && provenance != null) {
+                    val key = if (type == HealthDataType.EXERCISE) "exercises" else type.name.lowercase(java.util.Locale.ROOT)
+                    val sources = contributingRecords.map { sourceOf(it) }.distinct().sorted()
+                    updated.copy(provenance = provenance.copy(sourcesByType = provenance.sourcesByType + (key to sources)))
+                } else {
+                    updated
+                }
         }
 
         Log.d(TAG, "readPeriodInBatch ${type.name}: total=${allRecords.size}, days=${byDay.size}")
@@ -865,6 +965,10 @@ class HealthConnectRepository(
                     DailyHealthRecord(
                         date = current.toString(),
                         metadata = metadata,
+                        provenance = com.healthconnect.export.data.ExportProvenance(
+                            selectionMode = if (selectedSourcePackage.isNullOrBlank()) "auto" else "explicit",
+                            selectedSource = selectedSourcePackage?.takeIf { it.isNotBlank() },
+                        ),
                     )
                 current = current.plusDays(1)
             }
@@ -924,7 +1028,9 @@ class HealthConnectRepository(
                 Log.d(TAG, "filterByPreferredOrigin: using user-selected '$selectedSourcePackage' (${selected.size} records)")
                 return selected
             }
-            Log.w(TAG, "filterByPreferredOrigin: user-selected '$selectedSourcePackage' not found in sources, falling back to auto")
+            // Fail closed: an explicit Zepp selection must never silently emit Fit/Samsung records.
+            Log.w(TAG, "filterByPreferredOrigin: selected '$selectedSourcePackage' has no records; returning empty list")
+            return emptyList()
         }
 
         // 1. Try preferred packages in order

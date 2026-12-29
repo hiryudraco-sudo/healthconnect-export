@@ -113,6 +113,19 @@ class HealthConnectReadingsTest {
         assertEquals("2026-09-19T23:59:59Z", readings.last().time)
     }
 
+    @Test
+    fun `explicit source never falls back to records from another origin`() {
+        val record =
+            heartRateRecord(
+                ZoneOffset.UTC,
+                listOf(Instant.parse("2026-12-26T10:00:00Z") to 70L),
+            )
+        // Hand-built Health Connect records have an unknown data origin.
+        // Selecting Zepp must not fall back to that origin (nor to Fit/Samsung).
+        assertTrue(repo.filterByPreferredOrigin(listOf(record), "com.huami.watch.hmwatchmanager").isEmpty())
+        assertEquals(listOf(record), repo.filterByPreferredOrigin(listOf(record)))
+    }
+
     // =============================================
     // capReadings
     // =============================================
