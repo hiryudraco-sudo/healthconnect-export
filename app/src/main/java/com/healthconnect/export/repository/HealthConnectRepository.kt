@@ -399,7 +399,7 @@ class HealthConnectRepository(
         )
     }
 
-    private fun extractSleep(records: List<SleepSessionRecord>): SleepData? {
+    internal fun extractSleepForTest(records: List<SleepSessionRecord>): SleepData? {
         if (records.isEmpty()) return null
         val totalMinutes =
             records.sumOf {
@@ -715,7 +715,7 @@ class HealthConnectRepository(
                 TypeHandler(
                     SleepSessionRecord::class,
                     { (it as SleepSessionRecord).startTime },
-                    { r, _ -> extractSleep(r as List<SleepSessionRecord>) },
+                    { r, _ -> extractSleepForTest(r as List<SleepSessionRecord>) },
                     { r, d -> r.copy(sleep = d as SleepData?) },
                 ),
             HealthDataType.CALORIES to
