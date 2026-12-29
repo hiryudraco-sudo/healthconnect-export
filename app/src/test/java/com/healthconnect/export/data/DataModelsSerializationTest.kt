@@ -554,20 +554,23 @@ class DataModelsSerializationTest {
     // =============================================
     @Test
     fun `HRV RMSSD daily summary and source readings roundtrip`() {
-        val original = DailyHealthRecord(
-            date = "2026-12-28",
-            hrvRmssd = HrvRmssdData(
-                avgRmssdMs = 29.0,
-                minRmssdMs = 24.0,
-                maxRmssdMs = 34.0,
-                recordsCount = 2,
-                readings = listOf(
-                    HrvRmssdReading("2026-12-28T07:15+01:00", 24.0, "com.huami.watch.hmwatchmanager"),
-                    HrvRmssdReading("2026-12-28T08:15+01:00", 34.0, "com.huami.watch.hmwatchmanager"),
-                ),
-            ),
-            metadata = ExportMetadata("1.13-qa", "2026-12-29T14:37:00Z", "Europe/Paris"),
-        )
+        val original =
+            DailyHealthRecord(
+                date = "2026-12-28",
+                hrvRmssd =
+                    HrvRmssdData(
+                        avgRmssdMs = 29.0,
+                        minRmssdMs = 24.0,
+                        maxRmssdMs = 34.0,
+                        recordsCount = 2,
+                        readings =
+                            listOf(
+                                HrvRmssdReading("2026-12-28T07:15+01:00", 24.0, "com.huami.watch.hmwatchmanager"),
+                                HrvRmssdReading("2026-12-28T08:15+01:00", 34.0, "com.huami.watch.hmwatchmanager"),
+                            ),
+                    ),
+                metadata = ExportMetadata("1.13-qa", "2026-12-29T14:37:00Z", "Europe/Paris"),
+            )
         val encoded = json.encodeToString(DailyHealthRecord.serializer(), original)
         assertTrue(encoded.contains("heart_rate_variability_rmssd"))
         assertTrue(encoded.contains("rmssd_ms"))
