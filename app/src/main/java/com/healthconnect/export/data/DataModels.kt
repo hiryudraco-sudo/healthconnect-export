@@ -46,6 +46,22 @@ data class OxygenSaturationReading(
 )
 
 @Serializable
+data class HrvRmssdReading(
+    @SerialName("time") val time: String,
+    @SerialName("rmssd_ms") val rmssdMs: Double,
+    @SerialName("source") val source: String,
+)
+
+@Serializable
+data class HrvRmssdData(
+    @SerialName("avg_rmssd_ms") val avgRmssdMs: Double,
+    @SerialName("min_rmssd_ms") val minRmssdMs: Double,
+    @SerialName("max_rmssd_ms") val maxRmssdMs: Double,
+    @SerialName("records_count") val recordsCount: Int,
+    @SerialName("readings") val readings: List<HrvRmssdReading> = emptyList(),
+)
+
+@Serializable
 data class HeartRateSample(
     @SerialName("time") val time: String,
     @SerialName("bpm") val bpm: Long,
@@ -73,6 +89,7 @@ data class DailyHealthRecord(
     @SerialName("date") val date: String,
     @SerialName("steps") val steps: StepsData? = null,
     @SerialName("heart_rate") val heartRate: HeartRateData? = null,
+    @SerialName("heart_rate_variability_rmssd") val hrvRmssd: HrvRmssdData? = null,
     @SerialName("sleep") val sleep: SleepData? = null,
     @SerialName("calories") val calories: CaloriesData? = null,
     @SerialName("distance") val distance: DistanceData? = null,
@@ -105,6 +122,7 @@ data class DailyHealthRecord(
     fun hasAnyData(): Boolean =
         steps != null ||
             heartRate != null ||
+            hrvRmssd != null ||
             sleep != null ||
             calories != null ||
             distance != null ||
@@ -145,12 +163,18 @@ data class SleepData(
     @SerialName("total_duration_minutes") val totalDurationMinutes: Long,
     @SerialName("sleep_stages") val sleepStages: Map<String, Long>,
     @SerialName("records_count") val recordsCount: Int,
+    // Backward compatible: total_duration_minutes remains the full session
+    // including awake periods. Null when no recognised sleep stages were supplied.
+    @SerialName("sleep_duration_minutes") val sleepDurationMinutes: Long? = null,
 )
 
 @Serializable
 data class CaloriesData(
     @SerialName("total_calories_kcal") val totalCalories: Double,
     @SerialName("records_count") val recordsCount: Int,
+    @SerialName("observed_interval_minutes") val observedIntervalMinutes: Double? = null,
+    @SerialName("first_record_start_utc") val firstRecordStartUtc: String? = null,
+    @SerialName("last_record_end_utc") val lastRecordEndUtc: String? = null,
 )
 
 @Serializable
@@ -169,6 +193,9 @@ data class FloorsClimbedData(
 data class ActiveCaloriesData(
     @SerialName("total_calories_kcal") val totalCalories: Double,
     @SerialName("records_count") val recordsCount: Int,
+    @SerialName("observed_interval_minutes") val observedIntervalMinutes: Double? = null,
+    @SerialName("first_record_start_utc") val firstRecordStartUtc: String? = null,
+    @SerialName("last_record_end_utc") val lastRecordEndUtc: String? = null,
 )
 
 @Serializable
@@ -370,6 +397,7 @@ enum class HealthDataType(
 ) {
     STEPS("Steps"),
     HEART_RATE("Heart Rate"),
+    HEART_RATE_VARIABILITY_RMSSD("Heart Rate Variability (RMSSD)"),
     SLEEP("Sleep"),
     CALORIES("Calories"),
     DISTANCE("Distance"),
@@ -432,12 +460,14 @@ fun mealTypeToString(value: Int?): String? {
 fun sleepStageToString(value: Int?): String? {
     if (value == null) return null
     return when (value) {
-        0 -> "Unknown"
-        1 -> "Awake"
-        2 -> "Deep sleep"
-        3 -> "Light sleep"
-        4 -> "REM sleep"
-        5 -> "Out of bed"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_UNKNOWN -> "Unknown"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_AWAKE -> "Awake"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_SLEEPING -> "Sleeping (stage unknown)"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> "Out of bed"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_LIGHT -> "Light sleep"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_DEEP -> "Deep sleep"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_REM -> "REM sleep"
+        androidx.health.connect.client.records.SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> "Awake in bed"
         else -> "Other ($value)"
     }
 }

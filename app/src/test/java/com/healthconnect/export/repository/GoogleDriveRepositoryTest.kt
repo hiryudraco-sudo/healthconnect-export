@@ -9,6 +9,8 @@ import com.healthconnect.export.data.ExportFrequency
 import com.healthconnect.export.data.HealthDataType
 import com.healthconnect.export.testutil.FakeGoogleAuthProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
@@ -308,6 +310,74 @@ class GoogleDriveRepositoryTest {
                 verify(mockFiles, never()).delete(any())
                 verify(mockFiles, never()).create(any(), any())
                 verify(mockFiles).update(eq("existing_file_id"), any(), any())
+            } finally {
+                local.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `isolated Drive update retains Fit distance while refreshing Zepp metrics`() {
+        runBlocking {
+            // No network, Drive account, or personal health values: both API calls are mocks.
+            val local = File.createTempFile("health_2026-12-25", ".json")
+            try {
+                local.writeText("""{"date":"2026-12-25","steps":{"total_steps":120,"records_count":6},"distance":{"total_distance_meters":900,"records_count":8},"metadata":{"export_timestamp":"new"},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"],"distance":["zepp"]}}}""")
+                val historical = """{"date":"2026-12-25","steps":{"total_steps":100,"records_count":4},"distance":{"total_distance_meters":1500,"records_count":5},"metadata":{"export_timestamp":"old"},"provenance":{"selection_mode":"mixed_history","selected_source":null,"sources_by_type":{"steps":["zepp"],"distance":["fit"]}}}"""
+                whenever(mockFiles.list()).thenReturn(mockListRequest)
+                whenever(mockListRequest.execute()).thenReturn(mockFolderListResponse, mockFileListResponse)
+                val getRequest = mock<Drive.Files.Get>()
+                whenever(mockFiles.get("existing_file_id")).thenReturn(getRequest)
+                whenever(getRequest.executeMediaAsInputStream()).thenReturn(historical.byteInputStream())
+                var preparedUpload: String? = null
+                whenever(mockFiles.update(eq("existing_file_id"), any(), any())).thenAnswer { call ->
+                    val media = call.arguments[2] as com.google.api.client.http.FileContent
+                    preparedUpload = media.file.readText()
+                    mockUpdateRequest
+                }
+
+                assertEquals("updated_file_id", repoSpy.uploadFile(local, "HealthConnectExport/${local.name}"))
+                val merged = kotlinx.serialization.json.Json.parseToJsonElement(preparedUpload!!).jsonObject
+                assertEquals("120", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+                assertEquals("1500", merged.getValue("distance").jsonObject.getValue("total_distance_meters").jsonPrimitive.content)
+                val provenance = merged.getValue("provenance").jsonObject
+                assertEquals("mixed_history", provenance.getValue("selection_mode").jsonPrimitive.content)
+                assertEquals("""["fit"]""", provenance.getValue("sources_by_type").jsonObject.getValue("distance").toString())
+                // The fixture on disk stays unchanged; only a temporary upload body was generated.
+                val localJson = kotlinx.serialization.json.Json.parseToJsonElement(local.readText()).jsonObject
+                assertEquals("900", localJson.getValue("distance").jsonObject.getValue("total_distance_meters").jsonPrimitive.content)
+                verify(mockFiles, never()).delete(any())
+                verify(mockFiles, never()).create(any(), any())
+            } finally {
+                local.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `isolated Drive update keeps unknown-origin legacy metric`() {
+        runBlocking {
+            val local = File.createTempFile("health_2026-12-25", ".json")
+            try {
+                local.writeText("""{"date":"2026-12-25","steps":{"total_steps":500,"records_count":8},"metadata":{},"provenance":{"selection_mode":"explicit","selected_source":"zepp","sources_by_type":{"steps":["zepp"]}}}""")
+                whenever(mockFiles.list()).thenReturn(mockListRequest)
+                whenever(mockListRequest.execute()).thenReturn(mockFolderListResponse, mockFileListResponse)
+                val getRequest = mock<Drive.Files.Get>()
+                whenever(mockFiles.get("existing_file_id")).thenReturn(getRequest)
+                whenever(getRequest.executeMediaAsInputStream()).thenReturn(
+                    """{"date":"2026-12-25","steps":{"total_steps":300,"records_count":5},"metadata":{}}""".byteInputStream(),
+                )
+                var preparedUpload: String? = null
+                whenever(mockFiles.update(eq("existing_file_id"), any(), any())).thenAnswer { call ->
+                    preparedUpload = (call.arguments[2] as com.google.api.client.http.FileContent).file.readText()
+                    mockUpdateRequest
+                }
+
+                assertEquals("updated_file_id", repoSpy.uploadFile(local, "HealthConnectExport/${local.name}"))
+                val merged = kotlinx.serialization.json.Json.parseToJsonElement(preparedUpload!!).jsonObject
+                assertEquals("300", merged.getValue("steps").jsonObject.getValue("total_steps").jsonPrimitive.content)
+                assertEquals("mixed_history", merged.getValue("provenance").jsonObject.getValue("selection_mode").jsonPrimitive.content)
+                assertEquals("null", merged.getValue("provenance").jsonObject.getValue("selected_source").toString())
             } finally {
                 local.delete()
             }
