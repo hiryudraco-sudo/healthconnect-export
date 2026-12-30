@@ -109,6 +109,16 @@ Les noms ci-dessous sont **nouveaux** et volontairement préfixés `zepp_` afin 
 - Les fichiers du 23 au 28/12 ont également été mis à jour vers 05:03 ; les anciens contenus ne sont pas prouvés archivés de façon immuable. Le collecteur devra capturer les révisions (ou une copie append-only) avant tout remplacement.
 - Ce contrôle valide la chaîne nocturne et le contenu du 28/29, mais **ne prouve pas** la pérennité de l'archive Drive ni la concordance du 29 avec les écrans Zepp.
 
+### Vérification effective des révisions Drive (30/12/2026)
+
+- `health_2026-12-28.json` : **3 révisions détectées** le 29/12 à 07:23, le 29/12 à 22:10 et le 30/12 à 05:03 (heure Europe/Paris). Tailles : 252610, 164996, 164996 octets.
+- `health_2026-12-29.json` : 1 révision, créée le 30/12 à 05:03.
+- Dans les métadonnées Drive, les **3 révisions du 28/12 sont `keepForever=false`** : existence aujourd'hui ≠ garantie de conservation à long terme.
+- Les tentatives de lecture des révisions antérieures par le connecteur ont échoué (`No supported mimetype returned for revision`). On ne peut donc pas affirmer que le contenu précédent est restaurable avec nos outils actuels.
+- **Arbitrage technique retenu pour la proposition : archive append-only** : lors de la découverte d'une version, enregistrer une copie immuable distincte (`date + SHA256 brut`), vérifiée par relecture/checksum ; en cas de réexport ne pas supprimer l'ancienne. Éviter la création de copies réelles avant une autorisation spécifique de traitement des données de santé.
+- Journal/ledger doit référencer le **Drive file ID**, éventuellement le revision ID, le hash brut, le hash sémantique, la date d'observation et le statut ; la liste `revisions.list` est une source d'information, **pas** un substitut à l'archive.
+- Une revision ne changeant que `metadata.export_timestamp` est un **nouvel objet d'archive** mais un **NOOP métier Supabase**. Une variation physiologique entraîne un examen qualité et une réconciliation auditée.
+
 ## 8. Prototype phase B — simulateur local sans écriture (30/12/2026)
 
 - Livré : `tools/vitalink_ingest/dry_run.py`, README d'utilisation, 10 tests synthétiques et workflow CI `vitalink-ingestion-contract.yml`.
