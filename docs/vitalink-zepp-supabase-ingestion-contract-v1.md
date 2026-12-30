@@ -94,11 +94,20 @@ Les noms ci-dessous sont **nouveaux** et volontairement préfixés `zepp_` afin 
 - [x] Lire le schéma réel `public.metrics`/`public.sources` et les index, en lecture seule.
 - [x] Identifier collision `daily_steps` et absence d'unicité.
 - [x] Décrire catalogue V1 et exclusions, contrôles et stratégie de révision candidate.
-- [ ] Réception et comparaison de l'export automatique 05:00 sur **même date** ou test d'un export J-1.
+- [x] Réception de l'export automatique du 30/12 à ~05:03 (export du 29/12) et comparaison du fichier Drive du 28/12 avec le manuel Vitalink 1.14 du 29/12 à 22:10 : toutes sections métier identiques, seule `metadata.export_timestamp` change.
 - [ ] Décider comment acquérir des références Drive immuables/révisions et tester les droits d'accès du collecteur.
 - [ ] Décider la clé métier et l'horodatage canonique ; soumettre toute DDL ou première écriture réelle à accord spécifique.
 - [ ] Vérifier la décomposition d'une nuit franchissant minuit sur plusieurs exemples avant agrégats « nocturnes ».
 - [ ] Geler/valider le contrat après confrontation à l'export automatique, puis basculer en phase B **lecture seule**.
+
+### Contrôle nocturne du 30/12/2026 — preuve de conformité
+
+- Drive : `health_2026-12-29.json` créé à 05:03:15 Europe/Paris ; `health_2026-12-28.json` modifié à 05:03:13.
+- Export automatique `1.14` : date du 29/12, 9 sections Zepp explicites, 4 372 pas, sommeil 415 min hors éveil et 419 min session (273 léger, 52 profond, 90 REM, 4 éveil), HRV 349 valeurs à 30,959885 ms de moyenne ; cohérence interne validée.
+- Export du 28/12 sur Drive après réexport : 12 171 pas, sommeil 433/474 min, HRV 367 valeurs, moyenne 28,8801089918 ms ; **identique à l'export manuel de production à l'exception de l'horodatage `metadata.export_timestamp`**. Les sommes de stades et moyennes recalculées concordent.
+- **Risque d'idempotence démontré** : le SHA-256 des fichiers JSON entiers change sur un export équivalent du seul fait de l'horodatage. Définir une empreinte sémantique calculée après suppression des métadonnées volatiles, et conserver séparément le SHA-256 brut pour preuve et audit. On ne doit pas interpréter le changement de timestamp comme une révision physiologique.
+- Les fichiers du 23 au 28/12 ont également été mis à jour vers 05:03 ; les anciens contenus ne sont pas prouvés archivés de façon immuable. Le collecteur devra capturer les révisions (ou une copie append-only) avant tout remplacement.
+- Ce contrôle valide la chaîne nocturne et le contenu du 28/29, mais **ne prouve pas** la pérennité de l'archive Drive ni la concordance du 29 avec les écrans Zepp.
 
 ## 8. Jeux d'essai phase B/C à créer
 
