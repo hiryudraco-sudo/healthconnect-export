@@ -137,9 +137,11 @@ def prepare(source_bytes: bytes, *, level: str = "P2") -> dict:
             emit(metric, stages[stage], "min", "P1")
         awake = number(stages["Awake"], "awake", integer=True)
         asleep = sum(number(stages[k], k, integer=True) for k in ("Light sleep", "Deep sleep", "REM sleep"))
-        need(sleep.get("sleep_duration_minutes") == asleep, "asleep duration vs stages mismatch")
-        need(sleep.get("total_duration_minutes") >= asleep, "sleep session too short")
-        if sleep.get("total_duration_minutes") != awake + asleep:
+        sleep_minutes = number(sleep.get("sleep_duration_minutes"), "sleep.sleep_duration_minutes", integer=True)
+        session_minutes = number(sleep.get("total_duration_minutes"), "sleep.total_duration_minutes", integer=True)
+        need(sleep_minutes == asleep, "asleep duration vs stages mismatch")
+        need(session_minutes >= asleep, "sleep session too short")
+        if session_minutes != awake + asleep:
             warnings.append("sleep stages differ from session minutes; verify rounding")
 
     for section, data in payload.items():
