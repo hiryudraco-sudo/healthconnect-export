@@ -109,6 +109,14 @@ Les noms ci-dessous sont **nouveaux** et volontairement préfixés `zepp_` afin 
 - Les fichiers du 23 au 28/12 ont également été mis à jour vers 05:03 ; les anciens contenus ne sont pas prouvés archivés de façon immuable. Le collecteur devra capturer les révisions (ou une copie append-only) avant tout remplacement.
 - Ce contrôle valide la chaîne nocturne et le contenu du 28/29, mais **ne prouve pas** la pérennité de l'archive Drive ni la concordance du 29 avec les écrans Zepp.
 
+## 8. Prototype phase B — simulateur local sans écriture (30/12/2026)
+
+- Livré : `tools/vitalink_ingest/dry_run.py`, README d'utilisation, 10 tests synthétiques et workflow CI `vitalink-ingestion-contract.yml`.
+- Couvre la validation de version 1.14, date locale, horodatage, provenance explicite Zepp, cohérence du sommeil réel/veille et relevés source, champ absent versus zéro, métriques préfixées `zepp_*`, plan de lignes avec clés logiques, SHA-256 brut distinct du SHA-256 sémantique excluant `metadata.export_timestamp`.
+- Contrôle automatique des cas de test sur GitHub Actions : [suite C1](https://github.com/hiryudraco-sudo/healthconnect-export/actions/workflows/vitalink-ingestion-contract.yml). Aucune connexion réseau ni clé Supabase, aucun upload Drive, aucune écriture GCP/Supabase.
+- Sortie contenant des agrégats personnels : **à conserver localement, jamais committer**.
+- Statut : outil de préparation **phase B commencée**. Simulations réelles par téléchargement Drive / comparaison lecture seule Supabase et gestion d'archives immuables encore à réaliser ; aucune clôture de A/B anticipée.
+
 ## 8. Jeux d'essai phase B/C à créer
 
 Un jeu **synthétique**, sans données personnelles, devra couvrir : source Google Fit mélangée, champ absent, zéro valide, doublon exact, réexport tardif révisé, heure d'été/hiver, données de nuit entre deux dates, compte HRV > échantillons, 2 exports concurrents de la même date, source sans provenance, version inconnue, sommeil 474/433, JSON tronqué et collision avec `daily_steps` déclaré.
