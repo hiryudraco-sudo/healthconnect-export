@@ -119,6 +119,19 @@ Les noms ci-dessous sont **nouveaux** et volontairement préfixés `zepp_` afin 
 - Journal/ledger doit référencer le **Drive file ID**, éventuellement le revision ID, le hash brut, le hash sémantique, la date d'observation et le statut ; la liste `revisions.list` est une source d'information, **pas** un substitut à l'archive.
 - Une revision ne changeant que `metadata.export_timestamp` est un **nouvel objet d'archive** mais un **NOOP métier Supabase**. Une variation physiologique entraîne un examen qualité et une réconciliation auditée.
 
+### Réconciliation locale avec exports réels et Supabase (31/12/2026)
+
+**Qualification indépendante en lecture seule :** un contrôleur local reproduisant les règles C1 a examiné les deux versions de production `1.14` du 28/12 (manuel et automatique) et le 29/12, sans écrire de données et sans publier les fichiers bruts.
+
+- **Trois JSON de production acceptés**, chacun avec **17 agrégats candidats** P1/P2. Validation des champs, des 9 provenances Zepp explicites, des stades de sommeil, du nombre de relevés et des moyennes recalculées de FC/HRV : **0 rejet et 0 avertissement** dans les fichiers vérifiés.
+- **Idempotence métier prouvée** pour deux versions du 28/12 : hash SHA-256 brut différent, hash sémantique identique : `fb27f82bf4cee2f6b46a62dc9e36d23235ac995b2c9d72e7952f92ee51b93f22`. Ce hash identifie une version précise et ne doit pas être utilisé comme secret. Le 29/12 possède un hash sémantique distinct. Les sorties de hash n'exposent pas les séries personnelles.
+- Relecture Supabase `public.metrics` : mesures déclaratives `daily_steps` et `time_in_bed` existent déjà pour les 28/12 et 29/12. Les pas appareil divergent légèrement des déclarations sur ces deux dates ; il n'y a aucune raison de remplacer les lignes déclaratives existantes. Les durées `time_in_bed` désignent un intervalle approximatif au lit, pas du sommeil effectif ; **pas de comparaison d'égalité** avec le sommeil `zepp_sleep_asleep_minutes`.
+- Aucune ligne `zepp_*` déjà présente sur ces deux dates dans la requête de contrôle, donc la première simulation de publication doit construire des **INSERT candidats** (et pas des UPDATE), avec contrôles de collision. Ne pas présumer l'absence globale de doublons pour d'autres jours.
+- Une série de lecture HRV horodatée ne constitue pas à elle seule une session de sommeil ni la certitude d'une moyenne nocturne : en V1, la moyenne garde la qualification *journalière observée*.
+- Limite du contrôle : la qualification sur fichiers réels a exécuté un script de vérification local conforme aux règles C1, **pas un déploiement ni un test end-to-end du binaire GitHub connecté à Drive et Supabase**. Le script C1 reste validé par ses tests synthétiques automatisés. Il faudra faire tourner exactement le CLI C1 avec ces mêmes fichiers sur l'environnement d'exécution avant de clore B.
+
+**Décision candidate pour la phase C :** clé logique journalière `vitalink:zepp:YYYY-MM-DD:metric_name:v1`, `measured_at` positionné à midi Europe/Paris puis converti en UTC, `metadata.measurement_date` conservée pour restitution en fuseau utilisateur. Ne pas mettre en œuvre l'unicité sans validation du schéma et stratégie de transaction/ledger.
+
 ## 8. Prototype phase B — simulateur local sans écriture (30/12/2026)
 
 - Livré : `tools/vitalink_ingest/dry_run.py`, README d'utilisation, 10 tests synthétiques et workflow CI `vitalink-ingestion-contract.yml`.
