@@ -46,6 +46,31 @@ Le prototype GCS se limite à l'interface : **aucun bucket créé ni donnée env
 
 Pour une garantie d'immuabilité opérationnelle, le simple nom SHA-256 ne suffit pas : l'identité machine ne doit pas disposer de permission de suppression, et une politique de rétention peut être nécessaire. Chacune implique une décision de droits et de conservation.
 
+## Décision de cible et jalon de finalisation technique — 31/12/2026
+
+**Décision validée par l'utilisateur : Cloud Storage, réutilisation d'un bucket européen existant du briefing.** Aucun nouveau bucket. La qualification s'appuie sur le préfixe réservé `vitalink/sha256/` et conserve inchangés tous les objets et règles du briefing.
+
+**Fonctionnalités candidates ajoutées et testées :**
+- Modèle `public.metrics`/`public.sources` **reproduit en base éphémère**, avec colonnes et contraintes réelles, un registre `vitalink_ingest.metric_ledger`, un journal des révisions brutes et des modifications. Les mesures déclaratives `daily_steps`/`time_in_bed` servent de témoins de non-régression.
+- Fonction PostgreSQL `SECURITY INVOKER` et rôle CI sans `DELETE`, politiques RLS de sélection/insertion/modification limitées aux lignes `zepp_*` dont `metadata.pipeline='vitalink'`, transaction verrouillée par jour et métadonnée de date locale. Tests : INSERT, NOOP, révision, rollback, protection déclarative, absence, conversion midi Europe/Paris → UTC.
+- Archive GCS : `if_generation_match=0`, nom d'objet basé sur hash, relecture/checksum, test de corruption, tous exécutés sur fake bucket ; aucun octet personnel n'est transmis à GCP par cette suite.
+- Préflight pur `gcs_preflight.py` : vérifie région européenne, Uniform Bucket Level Access, politique de rétention qui bloquerait la purge, versionnement et soft delete. **Ces caractéristiques du vrai bucket ne sont pas encore vérifiées**, faute d'accès GCP en lecture dans la session.
+- Planificateur de cycle de vie `gcs_lifecycle_plan.py` : ajoute une règle ciblée `matchesPrefix=['vitalink/sha256/']` sans remplacer les règles du briefing, refuse les règles de purge contradictoires. **Aucune modification de configuration n'a été appliquée**.
+- Politique candidate de durée `14 jours` en classe Standard (proposition technique, **pas durée de rétention autorisée**) : nécessite de mesurer le délai de reprise maximal, de vérifier les règles existantes (lock, soft-delete, versions) et de faire approuver explicitement la suppression.
+- `archive_decision.py` : évite un nouvel objet GCS et une nouvelle écriture Supabase quand seule `metadata.export_timestamp` varie ; archiver les exports qui apportent une nouvelle empreinte sémantique. Les lectures du dernier état doivent être transactionnelles pour éviter le doublon en cas de concurrence.
+- Le stockage canonique longitudinal est Supabase ; les copies JSON GCS sont **temporaires**, et les originaux Drive restent à traiter séparément par le chantier transverse de purge.
+
+**Résultat de qualification et limites :** les tests sur PostgreSQL 16 et fake GCS valident la logique **isolée**. Ils ne constituent pas une vérification d'un bucket réel, de son identité de service, du GCS IAM, de la protection du périmètre briefing ni du rôle réel de Supabase. Ne pas annoncer la phase C comme mise en exploitation tant que ces tests ne sont pas faits.
+
+### Derniers prérequis d'homologation d'infrastructure
+
+1. Confirmer **le nom et la région du bucket européen existant** ; relever en lecture seule `location`, `storageClass`, uniform bucket-level access, `retentionPolicy`, versioning, soft delete et `lifecycle.rule`, sans secrets ni données des objets.
+2. Approuver le préfixe Vitalink et les droits d'une identité dédiée : écriture conditionnelle + lecture limitée nécessaires, **pas de suppression** ; séparation des permissions du briefing, par exemple via managed folder et IAM ciblé si le bucket le permet.
+3. Valider la durée de conservation des bruts (14 jours **proposés**) et le comportement de la purge ; si une règle GCS bucket déjà existante couvre les objets Vitalink, sa priorité et son interaction sont à vérifier. Réaliser un test de création / relecture / purge uniquement avec objet **synthétique**, après accord.
+4. Valider explicitement toute **DDL Supabase** (`vitalink_ingest`, rôle et fonctions) ainsi que la première écriture dans la base réelle. Le SQL CI ne doit **jamais** être appliqué tel quel : il créerait des copies des tables `public`.
+5. Qualifier la reprise après transaction échouée et journaliser un événement `committed` après succès, sans conserver durablement les fichiers bruts. Valider les dates de nuits chevauchant minuit avant exploitation.
+6. Passage en phase D uniquement après lecture de l'état réel et feu vert de mise en service.
+
 ## Critères restants avant clôture phase C
 
 - [x] Tester les transactions sur PostgreSQL 16 réel isolé.
