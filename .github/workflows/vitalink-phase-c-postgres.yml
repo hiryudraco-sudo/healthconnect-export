@@ -50,3 +50,8 @@ jobs:
       - name: Run transactional SQL tests and concurrent ingestion
         shell: bash
         run: bash tools/vitalink_ingest/phase_c/run_postgres_ci.sh
+      - name: Validate adaptation to existing public metrics and sources (ephemeral only)
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tools/vitalink_ingest/phase_c/postgres_existing_schema_fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f tools/vitalink_ingest/phase_c/postgres_existing_schema_assertions.sql
+
