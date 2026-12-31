@@ -48,6 +48,17 @@ class RemoteArchiveTests(unittest.TestCase):
         self.assertNotEqual(first["raw_sha256"], second["raw_sha256"])
         self.assertEqual(len(bucket.objects), 2)
 
+    def test_retention_is_scoped_to_vitalink_only(self):
+        import json
+        from pathlib import Path
+        policy = json.loads((Path(__file__).parent / "gcs_retention_candidate.json").read_text())
+        rule = policy["lifecycle_patch_candidate"]["rule"][0]
+        self.assertEqual(rule["action"]["type"], "Delete")
+        self.assertGreaterEqual(rule["condition"]["age"], 7)
+        self.assertEqual(rule["condition"]["matchesPrefix"], ["vitalink/sha256/"])
+        self.assertFalse("briefing/".startswith(rule["condition"]["matchesPrefix"][0]))
+        self.assertFalse("qualification/".startswith(rule["condition"]["matchesPrefix"][0]))
+
     def test_checksum_detects_tampering(self):
         bucket = FakeBucket()
         first = store_verified(bucket, b"unchanged")
