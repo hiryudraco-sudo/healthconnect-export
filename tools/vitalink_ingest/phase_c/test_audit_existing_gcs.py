@@ -57,6 +57,26 @@ class ReadOnlyGcsAuditTests(unittest.TestCase):
         audit("briefing-copilote-gmail-state-522755099589", self.bucket, self.iam)
         self.assertEqual(before, self.bucket)
 
+    def test_denied_iam_retains_metadata_and_marks_blocker(self):
+        import io
+        import subprocess
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        from audit_existing_gcs import main
+        import json
+        with patch("sys.argv", [
+            "audit_existing_gcs.py", "--bucket",
+            "briefing-copilote-gmail-state-522755099589"
+        ]), patch("audit_existing_gcs.read_gcloud_json", side_effect=[
+            self.bucket, subprocess.CalledProcessError(1, ["gcloud"])
+        ]), redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(main(), 2)
+        report = json.loads(stdout.getvalue())["buckets"][0]
+        self.assertEqual(report["location"], "EUROPE-WEST1")
+        self.assertFalse(report["candidate_eligible_for_review"])
+        self.assertEqual(report["iam_status"], "UNVERIFIED_INSUFFICIENT_READ_PERMISSION")
+        self.assertTrue(report["read_only"])
+
     def test_public_access_prevention_needs_review(self):
         self.bucket["iamConfiguration"]["publicAccessPrevention"] = "unspecified"
         r = audit("briefing-copilote-gmail-state-522755099589", self.bucket, self.iam)
