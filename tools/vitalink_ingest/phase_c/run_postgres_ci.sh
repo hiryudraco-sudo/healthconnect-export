@@ -2,9 +2,9 @@
 # Exclusively for temporary GitHub Actions Postgres, never point at Supabase.
 set -euo pipefail
 
-: "\${PGHOST:?PGHOST required}"
-: "\${PGDATABASE:?PGDATABASE required}"
-: "\${PGUSER:?PGUSER required}"
+: "${PGHOST:?PGHOST required}"
+: "${PGDATABASE:?PGDATABASE required}"
+: "${PGUSER:?PGUSER required}"
 if [[ "$PGDATABASE" != "vitalink_phase_c_test" || "$PGHOST" != "localhost" ]]; then
   echo "Refusing to run tests outside isolated localhost database" >&2
   exit 3
