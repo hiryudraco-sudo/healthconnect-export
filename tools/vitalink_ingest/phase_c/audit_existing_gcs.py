@@ -106,10 +106,23 @@ def main() -> int:
             bucket = read_gcloud_json([
                 "gcloud", "storage", "buckets", "describe", f"gs://{name}", "--format=json"
             ])
-            iam = read_gcloud_json([
-                "gcloud", "storage", "buckets", "get-iam-policy", f"gs://{name}", "--format=json"
-            ])
-            outputs.append(audit(name, bucket, iam, ttl_days=args.ttl_days))
+            try:
+                iam = read_gcloud_json([
+                    "gcloud", "storage", "buckets", "get-iam-policy", f"gs://{name}", "--format=json"
+                ])
+            except (subprocess.CalledProcessError, json.JSONDecodeError, ValueError, OSError):
+                # An operator may have storage.buckets.get but no getIamPolicy.
+                # Preserve verifiable metadata and mark IAM unverified.
+                item = audit(name, bucket, {}, ttl_days=args.ttl_days)
+                item["iam_status"] = "UNVERIFIED_INSUFFICIENT_READ_PERMISSION"
+                item["iam_binding_summary_without_members"] = []
+                item["candidate_eligible_for_review"] = False
+                item["blockers"].append("Bucket IAM policy not readable with current identity")
+                outputs.append(item)
+                continue
+            item = audit(name, bucket, iam, ttl_days=args.ttl_days)
+            item["iam_status"] = "READ_ONLY_VERIFIED"
+            outputs.append(item)
         except (subprocess.CalledProcessError, json.JSONDecodeError, ValueError, OSError) as exc:
             outputs.append({
                 "bucket": name, "status": "UNVERIFIED",
