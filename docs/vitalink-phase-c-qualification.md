@@ -2,6 +2,8 @@
 
 **État : phase C commencée, qualification technique isolée réussie ; intégration Supabase réelle NON autorisée.**
 
+**Actualisation du 01/01/2027 — décision prioritaire :** création d'un **bucket Vitalink dédié** dans le **projet GCP existant `briefing-copilote`**, avec facturation commune. Cette décision **remplace** les passages antérieurs ci-dessous proposant un bucket partagé. Consulter [`docs/vitalink-phase-c-dedicated-gcs.md`](vitalink-phase-c-dedicated-gcs.md) pour le périmètre et les autorisations restant à qualifier. Les développements GCS content-addressed et PostgreSQL testés restent réutilisables ; la revue des buckets du briefing n'est plus un prérequis. Aucun bucket encore créé.
+
 ## Périmètre effectivement réalisé
 
 - `postgres_ci_fixture.sql` : SQL expérimental pour **conteneur PostgreSQL 16 éphémère CI uniquement**, pas de migration Supabase. Une seule transaction par ingestion journalière, verrou `pg_advisory_xact_lock` par date, unicité métier (date + métrique), journal d'événements et des références d'archive.
