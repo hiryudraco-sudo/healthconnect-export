@@ -44,6 +44,9 @@ jobs:
             sudo apt-get install -y -qq postgresql-client
           fi
           psql -X -v ON_ERROR_STOP=1 -c "SELECT version()"
+      - name: Validate candidate remote archive protocol (fake bucket only)
+        run: |
+          python3 -m unittest discover -v -s tools/vitalink_ingest/phase_c -p 'test_*.py'
       - name: Run transactional SQL tests and concurrent ingestion
         shell: bash
         run: bash tools/vitalink_ingest/phase_c/run_postgres_ci.sh
