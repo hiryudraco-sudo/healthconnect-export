@@ -1,0 +1,21 @@
+{
+  "note": "CANDIDATE ONLY — do not apply without reviewing existing bucket rules, retention lock and soft delete; delete effects require separate user approval.",
+  "bucket_region": "EXISTING_EUROPEAN_BUCKET_TO_VERIFY",
+  "namespace": "vitalink/sha256/",
+  "default_ttl_days_proposal": 14,
+  "lifecycle_patch_candidate": {
+    "rule": [
+      {
+        "action": {
+          "type": "Delete"
+        },
+        "condition": {
+          "age": 14,
+          "matchesPrefix": [
+            "vitalink/sha256/"
+          ]
+        }
+      }
+    ]
+  }
+}
