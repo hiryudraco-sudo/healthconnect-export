@@ -132,6 +132,15 @@ Les noms ci-dessous sont **nouveaux** et volontairement préfixés `zepp_` afin 
 
 **Décision candidate pour la phase C :** clé logique journalière `vitalink:zepp:YYYY-MM-DD:metric_name:v1`, `measured_at` positionné à midi Europe/Paris puis converti en UTC, `metadata.measurement_date` conservée pour restitution en fuseau utilisateur. Ne pas mettre en œuvre l'unicité sans validation du schéma et stratégie de transaction/ledger.
 
+### Résultat qualification CLI exact + simulations d'atomicité et d'archives (31/12/2026)
+
+- **CLI exact de GitHub** : le fichier `tools/vitalink_ingest/dry_run.py` a été copié byte pour byte et comparé à son SHA Git blob `67ab68ce51def0b60e90fc6e7c8a287b8e25f77d`. Exécution réelle réussie sur les deux versions Vitalink 1.14 du 28/12 et celle du 29/12, 17 métriques candidates/fichier, 0 avertissement, 0 écriture. Hash sémantique du 28/12 identique (`fb27f82bf4cee2f6b46a62dc9e36d23235ac995b2c9d72e7952f92ee51b93f22`) alors que les hash bruts diffèrent ; le 29/12 est distinct.
+- **Qualification transactionnelle synthétique** : `tools/vitalink_ingest/reconcile_sim.py` et tests SQLite isolés, utilisant une clé unique logique uniquement dans le modèle simulé : INSERT initial ; NOOP sur réexport ; révision sélective de la métrique modifiée ; métrique absente conservée ; rollback intégral d'un lot invalide ; deux travailleurs concurrents pour un même jour n'insèrent qu'une version canonique. **Aucune DDL/DML Supabase** n'a été exécutée.
+- **Qualification archive immuable synthétique** : `archive_sim.py` et tests sur répertoire local temporaire, objets adressés par SHA-256, création exclusive, relecture/checksum, conservation de l'ancienne version et détection de corruption. **Aucun fichier Drive ajouté ni modifié**.
+- CI tests synthétiques sur GitHub : [workflow C1 du 31/12](https://github.com/hiryudraco-sudo/healthconnect-export/actions/runs/53002610489) **réussi**. Les essais sont reproductibles sans secret.
+- **Limite majeure** : SQLite + archive locale démontrent des propriétés du **prototype**, pas du schéma PostgreSQL, du stockage Drive ni des éventuelles exécutions concurrentes Cloud Run. La phase C doit qualifier les mêmes invariants avec mécanisme transactionnel PostgreSQL concret et archive distante, après validation séparée des droits et modifications éventuelles du schéma.
+- **Décision technique candidate** : séparer empreinte brute (archive), empreinte sémantique (variation du fichier métier) et empreinte par métrique (mise à jour seulement si valeur/unité changent). Garder un journal audit pour toute révision effective.
+
 ## 8. Prototype phase B — simulateur local sans écriture (30/12/2026)
 
 - Livré : `tools/vitalink_ingest/dry_run.py`, README d'utilisation, 10 tests synthétiques et workflow CI `vitalink-ingestion-contract.yml`.
