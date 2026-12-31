@@ -1,0 +1,26 @@
+name: Vitalink ingestion contract dry-run tests
+
+on:
+  push:
+    branches:
+      - docs/vitalink-ingestion-contract-v1
+    paths:
+      - 'tools/vitalink_ingest/**'
+      - '.github/workflows/vitalink-ingestion-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate syntax
+        run: python -m compileall -q tools/vitalink_ingest
+      - name: Synthetic unit tests (no production access)
+        run: python -m unittest discover -v -s tools/vitalink_ingest -p 'test_*.py'
