@@ -87,9 +87,15 @@ def inspect_account() -> bool:
             raise ValueError("Unexpected service-account identifier")
         return True
     lower = proc.stderr.lower()
-    if "404" in lower or "not found" in lower or "does not exist" in lower:
+    # gcloud may report NOT_FOUND (underscore), not only "not found".
+    # Never mistake an authorization failure for a missing account.
+    if ("403" in lower or "permission_denied" in lower
+            or "permission denied" in lower or "forbidden" in lower):
+        raise RuntimeError("Service account lookup denied: verify iam.serviceAccounts.get")
+    if ("404" in lower or "not_found" in lower or "not found" in lower
+            or "does not exist" in lower):
         return False
-    raise RuntimeError("Account state is ambiguous; no action permitted")
+    raise RuntimeError("Account lookup error unclassified; run read-only gcloud describe")
 
 
 def snapshot() -> tuple[dict, bool]:
