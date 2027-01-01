@@ -28,6 +28,27 @@ Créer **un bucket Cloud Storage dédié à Vitalink**, dans **le projet GCP exi
 
 **Décision à ne pas confondre avec une approbation :** le bucket dédié et le projet commun sont validés ; la durée de conservation, la suppression différée, les permissions effectives, les noms de ressources, les opérations de purge et la DDL Supabase restent soumis à qualification/approbation.
 
+## Préparation exécutable du provisionnement (01/01/2027)
+
+Script versionné : `tools/vitalink_ingest/phase_c/provision_dedicated_gcs.py`.
+
+Il ne crée **rien** sans argument explicite `--apply`. Avant de proposer une création, il vérifie :
+- le projet `briefing-copilote` et le numéro `522755099589` avec `gcloud projects describe` ;
+- l'existence du nom de bucket. S'il existe déjà, contrôle sa région, sa classe, Uniform Bucket Level Access et Public Access Prevention, **sans le modifier** ;
+- si le contrôle ne retourne pas une absence explicite (404), ne tente aucune création.
+
+Pour un opérateur authentifié dans **Google Cloud Shell**, après consultation du code de la branche PR #10 :
+
+```bash
+python3 tools/vitalink_ingest/phase_c/provision_dedicated_gcs.py
+# Lire le résultat. Puis, une fois les préconditions acceptées :
+python3 tools/vitalink_ingest/phase_c/provision_dedicated_gcs.py --apply
+```
+
+L'option `--apply` crée **seulement** le bucket dans `europe-west1`, en classe Standard, avec prévention d'accès public et contrôle uniforme des accès. Elle ne crée **aucun rôle IAM, objet de test, règle de cycle de vie, suppression ou accès Supabase**. Le provisionnement ne peut pas être exécuté par l'agent tant qu'aucun connecteur GCP disposant des droits nécessaires n'est disponible.
+
+**Attention :** la création standard de Cloud Storage active par défaut une politique de **soft delete de 7 jours**. Le script ne la modifie pas sans validation spécifique. De même, aucune rétention de 14 jours ni suppression automatique n'est appliquée à ce stade. Ne pas stocker de JSON de santé avant validation des droits, du cycle de vie et de la persistance.
+
 ## Provisionnement proposé (NON exécuté)
 
 Avant création : vérifier existence du nom, région/projet de facturation, quotas et droits GCP de l'opérateur. Déployer séparément la configuration du bucket puis le compte de service et ses droits après revue. **Ne pas donner les rôles `storage.admin` ou `storage.objectAdmin` au collecteur.** Toute configuration de suppression doit être validée avant application.
