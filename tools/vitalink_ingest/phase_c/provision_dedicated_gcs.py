@@ -37,10 +37,26 @@ def check_existing(metadata: dict) -> None:
     klass = str(metadata.get("storageClass") or "").upper()
     access = metadata.get("iamConfiguration") or {}
     uniform = access.get("uniformBucketLevelAccess") or {}
-    if loc != REGION or klass != "STANDARD" or uniform.get("enabled") is not True:
-        raise ValueError("Existing bucket does not match approved location/class/UBLA")
-    if access.get("publicAccessPrevention") != "enforced":
-        raise ValueError("Existing bucket public access prevention not enforced")
+    prevention = str(access.get("publicAccessPrevention") or "").lower()
+    if loc != REGION:
+        raise ValueError(f"Bucket location mismatch: {loc or 'missing'} (expected {REGION})")
+    if klass != "STANDARD":
+        raise ValueError(f"Bucket storage class mismatch: {klass or 'missing'}")
+    if uniform.get("enabled") is not True:
+        raise ValueError("Uniform bucket-level access is not confirmed enabled")
+    if prevention != "enforced":
+        raise ValueError(f"Public access prevention is not enforced: {prevention or 'missing'}")
+
+
+def safe_bucket_summary(metadata: dict) -> dict:
+    access = metadata.get("iamConfiguration") or {}
+    return {
+        "location": metadata.get("location"),
+        "storage_class": metadata.get("storageClass"),
+        "uniform_bucket_level_access": (access.get("uniformBucketLevelAccess") or {}).get("enabled"),
+        "public_access_prevention": access.get("publicAccessPrevention"),
+        "soft_delete_retention_seconds": (metadata.get("softDeletePolicy") or {}).get("retentionDurationSeconds"),
+    }
 
 
 def planned_command() -> list[str]:
@@ -109,10 +125,11 @@ def main() -> int:
     try:
         report = provision(apply=args.apply)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
-        # Do not log gcloud error bodies: they may contain identity information.
+        # Do not log raw gcloud responses: they may contain identity information.
         print(json.dumps({"status": "BLOCKED", "error_type": type(exc).__name__,
-                          "mutations_confirmed": "unknown_if_gcloud_create_was_attempted",
-                          "next_step": "Read bucket metadata manually before retrying."}))
+                          "detail": str(exc) if isinstance(exc, ValueError) else None,
+                          "bucket_may_already_exist": True,
+                          "next_step": "Read bucket metadata manually; do NOT retry --apply."}))
         return 2
     print(json.dumps(report, indent=2))
     return 0
