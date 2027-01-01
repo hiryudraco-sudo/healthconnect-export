@@ -101,6 +101,21 @@ class GcsProvisionTests(unittest.TestCase):
         m.check_existing(actual)
         self.assertEqual(m.safe_bucket_summary(actual)["soft_delete_retention_seconds"], "604800")
 
+    def test_exact_bucket_created_in_cloud_shell_2027_01_01(self):
+        actual = {
+            "creation_time": "2027-01-01T13:50:50+0000",
+            "default_storage_class": "STANDARD",
+            "location": "EUROPE-WEST1",
+            "location_type": "region",
+            "name": m.BUCKET,
+            "public_access_prevention": "enforced",
+            "soft_delete_policy": {"retentionDurationSeconds": "604800"},
+            "uniform_bucket_level_access": True,
+        }
+        m.check_existing(actual)
+        self.assertEqual(m.safe_bucket_summary(actual)["soft_delete_retention_seconds"], "604800")
+        self.assertEqual(m.safe_bucket_summary(actual)["storage_class"], "STANDARD")
+
     def test_command_enforces_private_regional_storage(self):
         command = m.planned_command()
         for flag in (
