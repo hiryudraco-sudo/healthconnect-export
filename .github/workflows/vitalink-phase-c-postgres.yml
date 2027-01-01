@@ -1,0 +1,57 @@
+name: Vitalink phase C — isolated PostgreSQL qualification
+
+on:
+  push:
+    branches:
+      - feat/vitalink-phase-c-isolated-pg
+    paths:
+      - 'tools/vitalink_ingest/phase_c/**'
+      - '.github/workflows/vitalink-phase-c-postgres.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-only-test
+          POSTGRES_DB: vitalink_phase_c_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d vitalink_phase_c_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: local-only-test
+      PGDATABASE: vitalink_phase_c_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify isolated test target
+        run: |
+          test "$PGHOST" = localhost
+          test "$PGDATABASE" = vitalink_phase_c_test
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          psql -X -v ON_ERROR_STOP=1 -c "SELECT version()"
+      - name: Validate candidate remote archive protocol (fake bucket only)
+        run: |
+          python3 -m unittest discover -v -s tools/vitalink_ingest/phase_c -p 'test_*.py'
+      - name: Run transactional SQL tests and concurrent ingestion
+        shell: bash
+        run: bash tools/vitalink_ingest/phase_c/run_postgres_ci.sh
+      - name: Validate adaptation to existing public metrics and sources (ephemeral only)
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tools/vitalink_ingest/phase_c/postgres_existing_schema_fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f tools/vitalink_ingest/phase_c/postgres_existing_schema_assertions.sql
+
