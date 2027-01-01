@@ -78,6 +78,27 @@ python3 tools/vitalink_ingest/phase_c/provision_vitalink_identity.py --apply
 
 Ne pas transmettre de clés d'identité ni de politique IAM complète. Le script affiche uniquement compte, bucket, rôles ciblés et résultat. En cas d'erreur, vérifier l'état par commandes en lecture seule et ne pas relancer `--apply` sans diagnostic. L'authentification future de Cloud Run se fera par identité de service attachée, pas par clé JSON. Les tests de création/relecture d'objet **synthétique** restent un jalon distinct ; ne pas exporter de données de santé dans le bucket tant que la recette complète et la politique de rétention ne sont pas validées.
 
+## Qualification fonctionnelle GCS avec l'identité Vitalink (01/01/2027)
+
+Outil livré : `tools/vitalink_ingest/phase_c/qualify_gcs_synthetic.py`.
+Il **n'utilise pas les droits de ton compte utilisateur** pour les opérations d'objet : les commandes `gcloud` reçoivent le drapeau `--impersonate-service-account=vitalink-ingest@briefing-copilote.iam.gserviceaccount.com`, sans clé JSON ni changement durable de compte. Précondition : ton compte Cloud Shell doit disposer du droit d'émettre un jeton temporaire pour cette identité (`iam.serviceAccounts.getAccessToken`, généralement via `roles/iam.serviceAccountTokenCreator` ciblé sur le service account). **Ce rôle n'a pas été attribué par l'agent et son éventuelle création nécessiterait une validation spécifique.**
+
+Depuis Cloud Shell, après `cd ~/healthconnect-export && git pull --ff-only` :
+
+```bash
+# Étape 1 — lecture seule, vérification des permissions effectives.
+python3 tools/vitalink_ingest/phase_c/qualify_gcs_synthetic.py
+
+# Étape 2 — SEULEMENT si le statut est READY_FOR_SYNTHETIC_TEST.
+python3 tools/vitalink_ingest/phase_c/qualify_gcs_synthetic.py --apply
+```
+
+La commande vérifie `storage.objects.create`, `storage.objects.get`, l'absence de `storage.objects.delete` et de privilèges administratifs sur le bucket Vitalink, et signale tout droit inattendu sur les deux buckets du briefing. Elle ne liste ni ne lit leurs objets. Un refus 403 sur ces buckets n'est pas présenté comme preuve absolue d'une absence de tout droit ; les IAM restent à recouper.
+
+En mode `--apply`, un unique fichier **synthétique constant** (`{"fixture":"vitalink-phase-c","synthetic":true,"date":"2027-01-01"}`) est créé sous `vitalink/qualification/sha256/<sha256>` avec `--if-generation-match=0`. La relecture SHA-256 est vérifiée puis une seconde création doit échouer sur précondition 412. **Aucune suppression n'est tentée**, même pour vérifier l'interdiction de suppression, et aucune nouvelle règle de cycle de vie n'est appliquée. Cet objet artificiel reste présent jusqu'à une purge autorisée ultérieure ; le script n'est pas à relancer en mode `--apply` sur un objet déjà existant.
+
+La suite GitHub Actions teste la logique avec processus simulés et **ne touche pas à GCP**. Seul le retour Cloud Shell pourra qualifier les permissions réelles. Un échec d'impersonation bloque la recette et ne doit pas conduire à utiliser l'identité utilisateur (plus privilégiée) à la place.
+
 ## Gates de qualification
 
 1. Vérifier la connexion GCP et la disponibilité du nom proposé dans le projet commun.
