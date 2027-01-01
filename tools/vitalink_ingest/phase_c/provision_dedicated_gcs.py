@@ -42,11 +42,9 @@ def safe_bucket_summary(metadata: dict) -> dict:
         or metadata.get("iamConfiguration")
         or {}
     )
-    uniform = (
-        access.get("uniform_bucket_level_access")
-        or access.get("uniformBucketLevelAccess")
-        or {}
-    )
+    uniform = metadata.get("uniform_bucket_level_access")
+    if uniform is None:
+        uniform = access.get("uniform_bucket_level_access", access.get("uniformBucketLevelAccess", {}))
     if isinstance(uniform, bool):
         uniform_enabled = uniform
     else:
@@ -54,7 +52,11 @@ def safe_bucket_summary(metadata: dict) -> dict:
     soft = metadata.get("soft_delete_policy") or metadata.get("softDeletePolicy") or {}
     return {
         "location": metadata.get("location"),
-        "storage_class": metadata.get("storage_class") or metadata.get("storageClass"),
+        "storage_class": (
+            metadata.get("default_storage_class")
+            or metadata.get("storage_class")
+            or metadata.get("storageClass")
+        ),
         "uniform_bucket_level_access": uniform_enabled,
         "public_access_prevention": (
             access.get("public_access_prevention")
