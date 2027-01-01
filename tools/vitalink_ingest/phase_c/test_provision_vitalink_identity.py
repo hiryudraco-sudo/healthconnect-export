@@ -54,6 +54,19 @@ class DedicatedIdentityTests(unittest.TestCase):
             target.plan({"projectId":"another","projectNumber":"123"},
                         self.bucket, self.empty_iam, False)
 
+    def test_not_found_error_code_is_treated_as_absent(self):
+        from types import SimpleNamespace
+        failure = SimpleNamespace(returncode=1, stderr="NOT_FOUND: service account unavailable", stdout="")
+        with patch.object(target.subprocess, "run", return_value=failure):
+            self.assertFalse(target.inspect_account())
+
+    def test_permission_denied_is_not_interpreted_as_missing(self):
+        from types import SimpleNamespace
+        failure = SimpleNamespace(returncode=1, stderr="PERMISSION_DENIED: iam.serviceAccounts.get", stdout="")
+        with patch.object(target.subprocess, "run", return_value=failure):
+            with self.assertRaises(RuntimeError):
+                target.inspect_account()
+
     def test_default_does_not_mutate(self):
         fake = (target.plan(self.project, self.bucket, self.empty_iam, False), False)
         with patch.object(target, "snapshot", return_value=fake), patch.object(
