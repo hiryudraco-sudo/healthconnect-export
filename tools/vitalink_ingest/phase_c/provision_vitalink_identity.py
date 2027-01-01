@@ -50,6 +50,12 @@ def existing_roles(iam: dict) -> set[str]:
     }
 
 
+def assert_no_project_level_roles(project_iam: dict) -> None:
+    for binding in project_iam.get("bindings", []):
+        if MEMBER in binding.get("members", []):
+            raise ValueError("Vitalink identity has project-level IAM bindings; manual review required")
+
+
 def plan(project: dict, bucket: dict, iam: dict, account_exists: bool) -> dict:
     assert_identity(project, bucket)
     assigned = existing_roles(iam)
@@ -90,6 +96,10 @@ def snapshot() -> tuple[dict, bool]:
     project = run_json(["gcloud", "projects", "describe", PROJECT])
     bucket = run_json(["gcloud", "storage", "buckets", "describe", f"gs://{BUCKET}"])
     account_exists = inspect_account()
+    # Check inheritance too: a broad project-level grant would defeat isolation
+    # even when this bucket's own policy has only narrow object roles.
+    project_iam = run_json(["gcloud", "projects", "get-iam-policy", PROJECT])
+    assert_no_project_level_roles(project_iam)
     policy = run_json(["gcloud", "storage", "buckets", "get-iam-policy", f"gs://{BUCKET}"])
     return plan(project, bucket, policy, account_exists), account_exists
 
