@@ -88,6 +88,19 @@ class GcsProvisionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Public access prevention is not enforced"):
             m.check_existing(data)
 
+    def test_gcloud_snake_case_metadata(self):
+        actual = {
+            "location": "EUROPE-WEST1",
+            "storage_class": "STANDARD",
+            "iam_config": {
+                "uniform_bucket_level_access": {"enabled": True},
+                "public_access_prevention": "enforced"
+            },
+            "soft_delete_policy": {"retention_duration_seconds": "604800"}
+        }
+        m.check_existing(actual)
+        self.assertEqual(m.safe_bucket_summary(actual)["soft_delete_retention_seconds"], "604800")
+
     def test_command_enforces_private_regional_storage(self):
         command = m.planned_command()
         for flag in (
