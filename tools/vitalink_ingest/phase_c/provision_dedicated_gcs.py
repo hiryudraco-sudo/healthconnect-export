@@ -32,31 +32,55 @@ def verify_project(metadata: dict) -> None:
         raise ValueError("GCP project ID or number does not match approved shared project")
 
 
+def safe_bucket_summary(metadata: dict) -> dict:
+    # gcloud storage uses snake_case, while the JSON API can use camelCase.
+    # Both representations must be supported. A restricted --format=json(...)
+    # projection with mismatched field names simply omits those fields.
+    access = (
+        metadata.get("iam_config")
+        or metadata.get("iam_configuration")
+        or metadata.get("iamConfiguration")
+        or {}
+    )
+    uniform = (
+        access.get("uniform_bucket_level_access")
+        or access.get("uniformBucketLevelAccess")
+        or {}
+    )
+    if isinstance(uniform, bool):
+        uniform_enabled = uniform
+    else:
+        uniform_enabled = uniform.get("enabled")
+    soft = metadata.get("soft_delete_policy") or metadata.get("softDeletePolicy") or {}
+    return {
+        "location": metadata.get("location"),
+        "storage_class": metadata.get("storage_class") or metadata.get("storageClass"),
+        "uniform_bucket_level_access": uniform_enabled,
+        "public_access_prevention": (
+            access.get("public_access_prevention")
+            or access.get("publicAccessPrevention")
+            or metadata.get("public_access_prevention")
+        ),
+        "soft_delete_retention_seconds": (
+            soft.get("retention_duration_seconds")
+            or soft.get("retentionDurationSeconds")
+        ),
+    }
+
+
 def check_existing(metadata: dict) -> None:
-    loc = str(metadata.get("location") or "").lower()
-    klass = str(metadata.get("storageClass") or "").upper()
-    access = metadata.get("iamConfiguration") or {}
-    uniform = access.get("uniformBucketLevelAccess") or {}
-    prevention = str(access.get("publicAccessPrevention") or "").lower()
+    summary = safe_bucket_summary(metadata)
+    loc = str(summary["location"] or "").lower()
+    klass = str(summary["storage_class"] or "").upper()
+    prevention = str(summary["public_access_prevention"] or "").lower()
     if loc != REGION:
         raise ValueError(f"Bucket location mismatch: {loc or 'missing'} (expected {REGION})")
     if klass != "STANDARD":
         raise ValueError(f"Bucket storage class mismatch: {klass or 'missing'}")
-    if uniform.get("enabled") is not True:
+    if summary["uniform_bucket_level_access"] is not True:
         raise ValueError("Uniform bucket-level access is not confirmed enabled")
     if prevention != "enforced":
         raise ValueError(f"Public access prevention is not enforced: {prevention or 'missing'}")
-
-
-def safe_bucket_summary(metadata: dict) -> dict:
-    access = metadata.get("iamConfiguration") or {}
-    return {
-        "location": metadata.get("location"),
-        "storage_class": metadata.get("storageClass"),
-        "uniform_bucket_level_access": (access.get("uniformBucketLevelAccess") or {}).get("enabled"),
-        "public_access_prevention": access.get("publicAccessPrevention"),
-        "soft_delete_retention_seconds": (metadata.get("softDeletePolicy") or {}).get("retentionDurationSeconds"),
-    }
 
 
 def planned_command() -> list[str]:
