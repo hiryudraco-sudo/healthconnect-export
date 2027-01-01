@@ -55,6 +55,29 @@ Avant création : vérifier existence du nom, région/projet de facturation, quo
 
 Le travail préalable sur l'audit des buckets existants reste un élément documentaire utile pour le briefing, mais **il n'est plus un prérequis à la création du bucket Vitalink**.
 
+## Étape suivante — Compte de service Vitalink et droits minimaux (01/01/2027)
+
+Script préparé : `tools/vitalink_ingest/phase_c/provision_vitalink_identity.py`, testé sur scénarios synthétiques en CI. **Aucun accès GCP direct disponible depuis ChatGPT : le script n'a pas été exécuté sur le projet réel.**
+
+Il cible uniquement :
+- Compte de service : `vitalink-ingest@briefing-copilote.iam.gserviceaccount.com`, sans génération de clé JSON.
+- Bucket **exclusif** : `briefing-copilote-vitalink-522755099589`.
+- Rôles sur ce seul bucket : `roles/storage.objectCreator` (création de nouveaux objets, sans remplacement/suppression) et `roles/storage.objectViewer` (relecture et contrôle SHA-256).
+- Aucune attribution de rôle au projet, aucun droit `storage.objects.delete`, aucun droit sur les buckets du briefing, aucune modification de leur configuration.
+- Vérification préalable du projet ID/numéro, du bucket, de la sécurité GCS, des permissions au niveau projet (refuser si l'identité est déjà membre de rôles de projet) et de la politique IAM du bucket Vitalink. Refus si lecture ambiguë, permissions supplémentaires ou configuration inattendue.
+- Par défaut, **lecture seule**. La création du compte et les deux attributions IAM ne sont faites que sur `--apply`. Une nouvelle exécution après réussite doit rester sans modification.
+
+Dans Cloud Shell, **sur la branche courante PR #10**, exécuter :
+
+```bash
+git pull --ff-only
+python3 tools/vitalink_ingest/phase_c/provision_vitalink_identity.py
+# Lire la proposition avant application :
+python3 tools/vitalink_ingest/phase_c/provision_vitalink_identity.py --apply
+```
+
+Ne pas transmettre de clés d'identité ni de politique IAM complète. Le script affiche uniquement compte, bucket, rôles ciblés et résultat. En cas d'erreur, vérifier l'état par commandes en lecture seule et ne pas relancer `--apply` sans diagnostic. L'authentification future de Cloud Run se fera par identité de service attachée, pas par clé JSON. Les tests de création/relecture d'objet **synthétique** restent un jalon distinct ; ne pas exporter de données de santé dans le bucket tant que la recette complète et la politique de rétention ne sont pas validées.
+
 ## Gates de qualification
 
 1. Vérifier la connexion GCP et la disponibilité du nom proposé dans le projet commun.
