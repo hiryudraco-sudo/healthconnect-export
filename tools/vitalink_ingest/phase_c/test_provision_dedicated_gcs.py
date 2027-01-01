@@ -77,6 +77,17 @@ class GcsProvisionTests(unittest.TestCase):
                 m.provision(apply=True)
         self.assertEqual(run.call_count, 1)
 
+    def test_public_access_prevention_case_is_normalized(self):
+        data = __import__("copy").deepcopy(self.bucket)
+        data["iamConfiguration"]["publicAccessPrevention"] = "ENFORCED"
+        m.check_existing(data)
+
+    def test_verification_error_explains_field_without_identity_data(self):
+        data = __import__("copy").deepcopy(self.bucket)
+        data["iamConfiguration"]["publicAccessPrevention"] = "inherited"
+        with self.assertRaisesRegex(ValueError, "Public access prevention is not enforced"):
+            m.check_existing(data)
+
     def test_command_enforces_private_regional_storage(self):
         command = m.planned_command()
         for flag in (
